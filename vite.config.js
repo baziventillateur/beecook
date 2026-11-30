@@ -64,7 +64,7 @@ export default defineConfig({
         importScripts: ['push-sw.js'],
         // La page de lancement est une vraie page à part : le service worker ne doit pas la remplacer par l'appli.
         navigateFallbackDenylist: [/\/lancement\//, /\/livreur\//],
-        ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^p$/, /^onglet$/],
+        ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^p$/, /^c$/, /^onglet$/],
         // Les photos des plats sont gardées dans le cache du téléphone : elles ne sont téléchargées qu'une fois.
         runtimeCaching: [
           {

@@ -10,11 +10,11 @@ function adresseMemorisee() {
   try { return { ...VIDE, ...JSON.parse(localStorage.getItem('beecook-adresse') || '{}') } } catch { return { ...VIDE } }
 }
 
-export default function Commander({ plat, user, onRetour, onFait }) {
+export default function Commander({ plat, user, onRetour, onFait, modeInitial, retourTexte = 'Retour aux plats', onVoirCuisiniere }) {
   const premier = premierJourPossible(plat.heure_limite)
   const [date, setDate] = useState(premier)
   const [quantite, setQuantite] = useState(1)
-  const [mode, setMode] = useState('retrait')
+  const [mode, setMode] = useState(modeInitial === 'livraison' ? 'livraison' : 'retrait')
   const [restantes, setRestantes] = useState(null)
   const [occupe, setOccupe] = useState(false)
   const [erreur, setErreur] = useState('')
@@ -87,13 +87,18 @@ export default function Commander({ plat, user, onRetour, onFait }) {
 
   return (
     <>
-      <button className="lien" style={{ alignSelf: 'flex-start' }} onClick={onRetour}>‹ Retour aux plats</button>
+      <button className="lien" style={{ alignSelf: 'flex-start' }} onClick={onRetour}>‹ {retourTexte}</button>
       <div className="fiche-commande">
       <div className="fiche-gauche">
       <div className="photo-grande"><PhotoPlat url={photoUrl(plat.photo_path)} nom={plat.nom} /></div>
       <div>
         <h1>{plat.nom}</h1>
-        <p className="muted">{plat.cuisinieres?.nom}{plat.cuisinieres?.ville ? ` · ${plat.cuisinieres.ville}` : ''}</p>
+        <p className="muted">
+          {plat.cuisinieres?.slug && onVoirCuisiniere
+            ? <button className="lien-cuisiniere" onClick={() => onVoirCuisiniere(plat.cuisinieres.slug)}>{plat.cuisinieres?.nom}</button>
+            : plat.cuisinieres?.nom}
+          {plat.cuisinieres?.ville ? ` · ${plat.cuisinieres.ville}` : ''}
+        </p>
       </div>
       {plat.description && <p style={{ margin: 0, fontSize: 13 }}>{plat.description}</p>}
       <div className="carte" style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 3 }}>

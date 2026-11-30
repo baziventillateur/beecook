@@ -7,12 +7,27 @@ import Commandes from './Commandes.jsx'
 import Cuisiner from './Cuisiner.jsx'
 import Admin from './Admin.jsx'
 import Cloche from './Cloche.jsx'
+import Vitrine from './Vitrine.jsx'
 import { NotationsEnAttente } from './Avis.jsx'
 
 const ONGLETS = ['decouvrir', 'commandes', 'cuisiner', 'admin']
 
 // L'espace livreur est une appli à part (livreur/), installée séparément.
 const APPLI_LIVREUR = './livreur/'
+
+// Page publique d'une cuisinière (?c=<lien>) : gardée pendant la connexion pour l'ouvrir ensuite.
+function vitrineDemandee() {
+  const c = new URLSearchParams(window.location.search).get('c')
+  try {
+    if (c) sessionStorage.setItem('beecook-vitrine', c)
+    return c || sessionStorage.getItem('beecook-vitrine')
+  } catch {
+    return c
+  }
+}
+function oublierVitrine() {
+  try { sessionStorage.removeItem('beecook-vitrine') } catch { /* stockage indisponible */ }
+}
 if (/[?&]onglet=livrer\b/.test(window.location.search)) window.location.replace(APPLI_LIVREUR)
 
 // Onglet demandé par un lien de notification (?onglet=commandes).
@@ -61,8 +76,32 @@ export default function App() {
     )
   }
   if (session === undefined) return <main className="ecran-centre"><p className="muted">Chargement…</p></main>
-  if (!session) return <Auth />
+  if (!session) return <Visiteur />
   return <Espace user={session.user} />
+}
+
+// Sans compte : la page publique d'une cuisinière si on arrive par son lien, sinon la connexion.
+function Visiteur() {
+  const [slug] = useState(vitrineDemandee)
+  const [connexion, setConnexion] = useState(!slug)
+  if (connexion) {
+    return slug
+      ? <Auth intro={<><img src="./logo.png" alt="BeeCook" style={{ height: 48, alignSelf: 'flex-start' }} /><h1 style={{ marginTop: 14 }}>Connecte-toi pour commander</h1><p className="muted">Ton adresse e-mail suffit : on t’envoie un code. Tu reviens ensuite sur la page de la cuisinière.</p></>}
+          bas={<button className="lien" style={{ marginTop: 'auto' }} onClick={() => setConnexion(false)}>‹ Revenir à la page de la cuisinière</button>} />
+      : <Auth />
+  }
+  return (
+    <div className="appli appli-seule">
+      <header className="entete" style={{ position: 'sticky' }}>
+        <div className="marque" style={{ display: 'flex' }}><img src="./logo.png" alt="" /><span>BeeCook</span></div>
+        <button className="btn petit" onClick={() => setConnexion(true)}>Se connecter</button>
+      </header>
+      <main className="contenu" style={{ paddingBottom: 28, maxWidth: 1180, margin: '0 auto', width: '100%' }}>
+        <Vitrine slug={slug} onCommander={() => setConnexion(true)} />
+        <p className="muted" style={{ textAlign: 'center', marginTop: 10 }}>BeeCook : des plats faits maison, commandés la veille, près de chez toi.</p>
+      </main>
+    </div>
+  )
 }
 
 function Espace({ user }) {
@@ -71,6 +110,8 @@ function Espace({ user }) {
   const [retourBoutique, setRetourBoutique] = useState(null)
   const [estLivreur, setEstLivreur] = useState(false)
   const [plat, setPlat] = useState(null)
+  const [modePrefere, setModePrefere] = useState('tous')
+  const [vitrine, setVitrine] = useState(vitrineDemandee)
   const [admin, setAdmin] = useState(false)
   const [estCuisiniere, setEstCuisiniere] = useState(false)
   const [schemaFerme, setSchemaFerme] = useState(false)
@@ -119,6 +160,8 @@ function Espace({ user }) {
 
   function aller(o) {
     setPlat(null)
+    setVitrine(null)
+    oublierVitrine()
     setConfirmation(null)
     setRetourPaiement(null)
     setRetourBoutique(null)
@@ -162,9 +205,19 @@ function Espace({ user }) {
             <b>Commande enregistrée.</b> {confirmation === 'livraison' ? 'On cherche ton livreur : le suivi s’affiche dans ta commande.' : 'L’adresse de retrait est dans ta commande ; touche 💬 pour convenir de l’heure.'}
           </div>
         )}
-        {onglet === 'decouvrir' && !plat && <Decouvrir onCommander={(p) => { setPlat(p); setConfirmation(null); window.scrollTo(0, 0) }} estLivreur={estLivreur} onLivrer={() => window.location.assign(APPLI_LIVREUR)} />}
+        {onglet === 'decouvrir' && !plat && !vitrine && (
+          <Decouvrir
+            onCommander={(p, mode) => { setPlat(p); setModePrefere(mode || 'tous'); setConfirmation(null); window.scrollTo(0, 0) }}
+            onCuisiniere={(slug) => { if (slug) { setVitrine(slug); window.scrollTo(0, 0) } }}
+            estLivreur={estLivreur} onLivrer={() => window.location.assign(APPLI_LIVREUR)} />
+        )}
+        {onglet === 'decouvrir' && !plat && vitrine && (
+          <Vitrine slug={vitrine} onCommander={(p) => { setPlat(p); setConfirmation(null); window.scrollTo(0, 0) }}
+            onRetour={() => { setVitrine(null); oublierVitrine(); window.scrollTo(0, 0) }} />
+        )}
         {onglet === 'decouvrir' && plat && (
-          <Commander plat={plat} user={user} onRetour={() => setPlat(null)} onFait={(mode) => { setPlat(null); setConfirmation(mode || 'retrait'); setOnglet('commandes') }} />
+          <Commander plat={plat} user={user} modeInitial={modePrefere} retourTexte={vitrine ? 'Retour à la cuisinière' : 'Retour aux plats'}
+            onVoirCuisiniere={(slug) => { setPlat(null); setVitrine(slug) }} onRetour={() => setPlat(null)} onFait={(mode) => { setPlat(null); setVitrine(null); oublierVitrine(); setConfirmation(mode || 'retrait'); setOnglet('commandes') }} />
         )}
         {onglet === 'commandes' && <Commandes key={retourPaiement || "c"} user={user} estCuisiniere={estCuisiniere} />}
         {onglet === 'cuisiner' && <Cuisiner key={retourBoutique || 'c'} user={user} retourBoutique={retourBoutique} onProfilChange={(p) => setEstCuisiniere(!!p)} />}

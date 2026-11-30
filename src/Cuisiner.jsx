@@ -6,6 +6,9 @@ import ActiverNotifs from './ActiverNotifs.jsx'
 import { Note, chargerNotes } from './Avis.jsx'
 import Boutique from './Boutique.jsx'
 import { IconeBoutique } from './Icones.jsx'
+import { coordonneesAdresse } from './geo.js'
+import { lienVitrine, Partager } from './Vitrine.jsx'
+import { CATEGORIES, ETIQUETTES } from './categories.js'
 
 const CHARTE = [
   'Je déclare les allergènes présents dans chaque plat, et je les indique sur la fiche.',
@@ -184,8 +187,11 @@ function AdresseCuisine({ profil, onProfil }) {
   async function enregistrer() {
     setOccupe(true)
     setErreur('')
+    // Position de la cuisine (service public de l'IGN) : sert aux distances, arrondie à ~1 km pour les clients.
+    const pos = await coordonneesAdresse(f.adresse, f.code_postal, f.ville)
     const { error } = await supabase.rpc('enregistrer_adresse_cuisine', {
       p_adresse: f.adresse, p_code_postal: f.code_postal, p_ville: f.ville, p_complement: f.complement, p_telephone: f.telephone, p_livraison: f.livraison,
+      p_lat: pos?.lat ?? null, p_lng: pos?.lng ?? null,
     })
     setOccupe(false)
     if (error) return setErreur(messageErreur(error))
@@ -232,6 +238,53 @@ function AdresseCuisine({ profil, onProfil }) {
           {occupe ? 'Enregistrement…' : 'Enregistrer'}
         </button>
       </div>
+    </div>
+  )
+}
+
+// Page publique de la cuisinière : un lien à partager (réseaux, WhatsApp…) qui montre ses plats et ses avis.
+function PagePublique({ profil, onProfil }) {
+  const [bio, setBio] = useState(profil.bio || '')
+  const [edition, setEdition] = useState(false)
+  const [occupe, setOccupe] = useState(false)
+  const [erreur, setErreur] = useState('')
+  const lien = lienVitrine(profil.slug)
+
+  async function enregistrer() {
+    setOccupe(true)
+    setErreur('')
+    const { error } = await supabase.from('cuisinieres').update({ bio: bio.trim() || null }).eq('user_id', profil.user_id)
+    setOccupe(false)
+    if (error) return setErreur(messageErreur(error))
+    setEdition(false)
+    onProfil?.()
+  }
+
+  return (
+    <div className="carte" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+        <b style={{ fontSize: 13 }}>Ma page à partager</b>
+        {profil.statut === 'valide' ? <Partager slug={profil.slug} nom={profil.nom} /> : <span className="badge gris">Après validation</span>}
+      </div>
+      <a className="muted" href={lien} target="_blank" rel="noreferrer" style={{ wordBreak: 'break-all' }}>{lien}</a>
+      {edition ? (
+        <>
+          <label className="champ">
+            <span>Ma présentation (visible sur ma page)</span>
+            <textarea value={bio} maxLength={400} onChange={(e) => setBio(e.target.value)} placeholder="Cuisinière depuis 20 ans, spécialités algéroises, tout est fait maison avec des produits frais." />
+          </label>
+          {erreur && <div className="bandeau alerte">{erreur}</div>}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn clair petit" onClick={() => { setEdition(false); setBio(profil.bio || '') }}>Annuler</button>
+            <button className="btn petit" disabled={occupe} onClick={enregistrer}>{occupe ? 'Enregistrement…' : 'Enregistrer'}</button>
+          </div>
+        </>
+      ) : (
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
+          <span className="muted">{profil.bio || 'Ajoute une courte présentation : tes spécialités, ta façon de cuisiner.'}</span>
+          <button className="lien" onClick={() => setEdition(true)}>{profil.bio ? 'Modifier' : 'Ajouter'}</button>
+        </div>
+      )}
     </div>
   )
 }
@@ -303,6 +356,7 @@ function Espace({ user, profil, retourBoutique, onProfil }) {
           <span className="badge">Voir</span>
         </button>
         <AdresseCuisine profil={profil} onProfil={onProfil} />
+        <PagePublique profil={profil} onProfil={onProfil} />
       </div>
       {erreur && <div className="bandeau alerte">{erreur}</div>}
       {plats === null && <p className="muted">Chargement…</p>}
@@ -352,6 +406,8 @@ function FormPlat({ user, plat, onFin }) {
   const [portions, setPortions] = useState(plat?.portions_max_jour ? String(plat.portions_max_jour) : '')
   const [limite, setLimite] = useState(plat?.heure_limite ? String(plat.heure_limite).slice(0, 5) : '20:00')
   const [description, setDescription] = useState(plat?.description || '')
+  const [categorie, setCategorie] = useState(plat?.categorie || 'plat')
+  const [etiquettes, setEtiquettes] = useState(plat?.etiquettes || [])
   const [occupe, setOccupe] = useState(false)
   const [erreur, setErreur] = useState('')
   const [ia, setIa] = useState(null) // { etat: 'encours' | 'fait', confiance }
@@ -379,6 +435,8 @@ function FormPlat({ user, plat, onFin }) {
       if (data.description) setDescription(data.description)
       if (data.ingredients) setIngredients(data.ingredients)
       setAllergenes(data.allergenes || '')
+      if (data.categorie) setCategorie(data.categorie)
+      if (Array.isArray(data.etiquettes)) setEtiquettes((avant) => [...new Set([...avant.filter((e) => e === 'halal'), ...data.etiquettes])])
       if (data.delai_heures) setDelai(data.delai_heures === 1 ? '1 hour' : `${data.delai_heures} hours`)
       if (data.prix_euros && !prix) setPrix(String(data.prix_euros))
       setAllergenesVerifies(false)
@@ -409,6 +467,8 @@ function FormPlat({ user, plat, onFin }) {
         delai_preparation: delai,
         portions_max_jour: portionsNb,
         heure_limite: limite,
+        categorie,
+        etiquettes,
       }
       if (photo) champs.photo_path = await envoyerPhoto(photo, user.id)
       const { error } = plat
@@ -449,6 +509,23 @@ function FormPlat({ user, plat, onFin }) {
         </div>
       )}
       <label className="champ"><span>Nom du plat</span><input value={nom} onChange={(e) => setNom(e.target.value)} placeholder="Couscous poulet" /></label>
+      <div className="champ">
+        <span>Type de plat</span>
+        <div className="segments" style={{ boxShadow: 'none' }}>
+          {CATEGORIES.map(([k, t]) => (
+            <button key={k} type="button" className={categorie === k ? 'actif' : ''} aria-pressed={categorie === k} onClick={() => setCategorie(k)}>{t.replace(/s$/, '')}</button>
+          ))}
+        </div>
+      </div>
+      <div className="champ">
+        <span>Étiquettes (pour les filtres des clients)</span>
+        <div className="puces">
+          {ETIQUETTES.map(([k, t]) => (
+            <button key={k} type="button" className={`puce ${etiquettes.includes(k) ? 'active' : ''}`} aria-pressed={etiquettes.includes(k)}
+              onClick={() => setEtiquettes(etiquettes.includes(k) ? etiquettes.filter((x) => x !== k) : [...etiquettes, k])}>{t}</button>
+          ))}
+        </div>
+      </div>
       <label className="champ"><span>Ingrédients</span><textarea value={ingredients} onChange={(e) => setIngredients(e.target.value)} placeholder="Semoule, poulet, carottes, pois chiches…" /></label>
       <div className="ligne">
         <label className="champ"><span>Allergènes</span><input value={allergenes} onChange={(e) => setAllergenes(e.target.value)} placeholder="Gluten" /></label>

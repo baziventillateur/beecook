@@ -1,4 +1,4 @@
-// BeeCook — IA : propose la fiche d'un plat (nom, description, ingrédients, allergènes, préparation, prix)
+// BeeCook — IA : propose la fiche d'un plat (nom, description, ingrédients, allergènes, type, étiquettes, préparation, prix)
 // à partir d'une photo. Réservée aux cuisinières connectées, limitée à N analyses par jour.
 // La cuisinière relit et valide toujours ; les allergènes ne sont que des suggestions.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
@@ -9,6 +9,8 @@ const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPAB
 const CLE = Deno.env.get('ANTHROPIC_API_KEY');
 const MODELE = 'claude-haiku-5-5';
 const DELAIS = [1, 2, 3, 4, 6, 12];
+const CATEGORIES = ['entree', 'plat', 'dessert', 'boisson'];
+const ETIQUETTES = ['viande', 'volaille', 'poisson', 'vegetarien', 'vegan', 'epice', 'sans_gluten'];
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -19,12 +21,14 @@ const json = (body: unknown, status = 200) =>
 
 const CONSIGNE = `Tu aides une cuisinière à décrire un plat fait maison, à partir de la photo qu'elle vient de prendre.
 Réponds uniquement avec un objet JSON, sans texte autour, de cette forme :
-{"nom": "...", "description": "...", "ingredients": "...", "allergenes": "...", "delai_heures": 2, "prix_euros": 9, "confiance": "haute"}
+{"nom": "...", "description": "...", "ingredients": "...", "allergenes": "...", "categorie": "plat", "etiquettes": ["volaille"], "delai_heures": 2, "prix_euros": 9, "confiance": "haute"}
 Règles :
 - nom : le nom courant du plat en français, court (ex. « Couscous poulet », « Tajine d'agneau aux pruneaux »).
 - description : une ou deux phrases simples et appétissantes, sans exagération ni promesse de santé.
 - ingredients : les ingrédients principaux probables, séparés par des virgules.
 - allergenes : parmi les 14 allergènes réglementaires (gluten, crustacés, œufs, poissons, arachides, soja, lait, fruits à coque, céleri, moutarde, sésame, sulfites, lupin, mollusques), ceux probablement présents, séparés par des virgules ; chaîne vide si aucun n'est probable.
+- categorie : « entree », « plat », « dessert » ou « boisson ».
+- etiquettes : liste (éventuellement vide) parmi « viande », « volaille », « poisson », « vegetarien », « vegan », « epice », « sans_gluten » ; seulement ce qui est clairement visible ou très probable. Ne mets jamais « halal » : seule la cuisinière peut l'indiquer.
 - delai_heures : le temps de préparation total estimé avant le service, parmi 1, 2, 3, 4, 6 ou 12.
 - prix_euros : un prix réaliste par portion pour un plat fait maison vendu entre particuliers en France (nombre entier).
 - confiance : « haute », « moyenne » ou « faible », selon ce que la photo permet de voir.
@@ -99,6 +103,8 @@ Deno.serve(async (req) => {
     description: court(r.description, 300),
     ingredients: court(r.ingredients, 300),
     allergenes: court(r.allergenes, 200),
+    categorie: CATEGORIES.includes(r.categorie) ? r.categorie : 'plat',
+    etiquettes: Array.isArray(r.etiquettes) ? [...new Set(r.etiquettes.filter((e: unknown) => ETIQUETTES.includes(String(e))))] : [],
     delai_heures: delai,
     prix_euros: Number.isFinite(prix) && prix > 0 && prix < 100 ? prix : null,
     confiance: ['haute', 'moyenne', 'faible'].includes(r.confiance) ? r.confiance : 'moyenne',
