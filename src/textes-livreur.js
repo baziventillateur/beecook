@@ -679,4 +679,55 @@ const pt = {
   livre_au_client: "Entregue", confirmer_livre: "Entregaste o prato ao cliente?",
 }
 
-export const TEXTES = { fr, en, ar, es, pt }
+// Colis à livrer (service d'envoi de colis).
+const colis = {
+  fr: {
+    code_faux: "Code incorrect : demande au destinataire le code reçu par e-mail.", code_bloque: "Trop d’essais. Appelle l’équipe BeeCook : contact@beecook.fr",
+    colis: "Colis", colis_petit: "Petit colis", colis_moyen: "Colis moyen", colis_grand: "Grand colis",
+    colis_retrait: "Retrait {jour} à {heure}", chez_expediteur: "chez l’expéditeur", chez_destinataire: "chez le destinataire",
+    vers_destinataire: "En route vers le destinataire", contenu: "Contenu", j_ai_recupere_colis: "J’ai récupéré le colis", colis_livre: "Colis livré",
+    code_titre: "Code du destinataire", code_aide: "Demande au destinataire le code à 4 chiffres reçu par e-mail.", valider_code: "Valider la remise",
+    essais_restants: "{n} essais restants", appeler_expediteur: "Appeler l’expéditeur", appeler_destinataire: "Appeler le destinataire",
+    signaler: "Signaler un problème", signaler_question: "Explique le problème en quelques mots :", signale_ok: "C’est noté : l’équipe BeeCook te rappelle.",
+  },
+  en: {
+    code_faux: "Wrong code: ask the recipient for the code they got by email.", code_bloque: "Too many tries. Call the BeeCook team: contact@beecook.fr",
+    colis: "Parcel", colis_petit: "Small parcel", colis_moyen: "Medium parcel", colis_grand: "Large parcel",
+    colis_retrait: "Pick-up {jour} at {heure}", chez_expediteur: "at the sender", chez_destinataire: "at the recipient",
+    vers_destinataire: "On the way to the recipient", contenu: "Contents", j_ai_recupere_colis: "I have the parcel", colis_livre: "Parcel delivered",
+    code_titre: "Recipient’s code", code_aide: "Ask the recipient for the 4-digit code they got by email.", valider_code: "Confirm delivery",
+    essais_restants: "{n} tries left", appeler_expediteur: "Call the sender", appeler_destinataire: "Call the recipient",
+    signaler: "Report a problem", signaler_question: "Explain the problem in a few words:", signale_ok: "Got it: the BeeCook team will call you.",
+  },
+  ar: {
+    code_faux: "الرمز غير صحيح: اطلب من المرسَل إليه الرمز الذي وصله بالبريد.", code_bloque: "محاولات كثيرة. اتصل بفريق BeeCook: contact@beecook.fr",
+    colis: "طرد", colis_petit: "طرد صغير", colis_moyen: "طرد متوسط", colis_grand: "طرد كبير",
+    colis_retrait: "الاستلام {jour} الساعة {heure}", chez_expediteur: "عند المرسِل", chez_destinataire: "عند المرسَل إليه",
+    vers_destinataire: "في الطريق إلى المرسَل إليه", contenu: "المحتوى", j_ai_recupere_colis: "استلمت الطرد", colis_livre: "تم تسليم الطرد",
+    code_titre: "رمز المرسَل إليه", code_aide: "اطلب من المرسَل إليه الرمز المكوّن من 4 أرقام الذي وصله بالبريد.", valider_code: "تأكيد التسليم",
+    essais_restants: "المحاولات المتبقية: {n}", appeler_expediteur: "اتصل بالمرسِل", appeler_destinataire: "اتصل بالمرسَل إليه",
+    signaler: "الإبلاغ عن مشكلة", signaler_question: "اشرح المشكلة في كلمات قليلة:", signale_ok: "تم: سيتصل بك فريق BeeCook.",
+  },
+  es: {
+    code_faux: "Código incorrecto: pide al destinatario el código que recibió por correo.", code_bloque: "Demasiados intentos. Llama al equipo BeeCook: contact@beecook.fr",
+    colis: "Paquete", colis_petit: "Paquete pequeño", colis_moyen: "Paquete mediano", colis_grand: "Paquete grande",
+    colis_retrait: "Recogida {jour} a las {heure}", chez_expediteur: "en casa del remitente", chez_destinataire: "en casa del destinatario",
+    vers_destinataire: "De camino al destinatario", contenu: "Contenido", j_ai_recupere_colis: "Tengo el paquete", colis_livre: "Paquete entregado",
+    code_titre: "Código del destinatario", code_aide: "Pide al destinatario el código de 4 cifras que recibió por correo.", valider_code: "Confirmar la entrega",
+    essais_restants: "Quedan {n} intentos", appeler_expediteur: "Llamar al remitente", appeler_destinataire: "Llamar al destinatario",
+    signaler: "Avisar de un problema", signaler_question: "Explica el problema en pocas palabras:", signale_ok: "Anotado: el equipo BeeCook te llamará.",
+  },
+  pt: {
+    code_faux: "Código errado: pede ao destinatário o código recebido por e-mail.", code_bloque: "Demasiadas tentativas. Liga à equipa BeeCook: contact@beecook.fr",
+    colis: "Encomenda", colis_petit: "Encomenda pequena", colis_moyen: "Encomenda média", colis_grand: "Encomenda grande",
+    colis_retrait: "Recolha {jour} às {heure}", chez_expediteur: "no remetente", chez_destinataire: "no destinatário",
+    vers_destinataire: "A caminho do destinatário", contenu: "Conteúdo", j_ai_recupere_colis: "Já tenho a encomenda", colis_livre: "Encomenda entregue",
+    code_titre: "Código do destinatário", code_aide: "Pede ao destinatário o código de 4 algarismos recebido por e-mail.", valider_code: "Confirmar a entrega",
+    essais_restants: "Restam {n} tentativas", appeler_expediteur: "Ligar ao remetente", appeler_destinataire: "Ligar ao destinatário",
+    signaler: "Comunicar um problema", signaler_question: "Explica o problema em poucas palavras:", signale_ok: "Anotado: a equipa BeeCook vai ligar-te.",
+  },
+}
+
+export const TEXTES = {
+  fr: { ...fr, ...colis.fr }, en: { ...en, ...colis.en }, ar: { ...ar, ...colis.ar }, es: { ...es, ...colis.es }, pt: { ...pt, ...colis.pt },
+}

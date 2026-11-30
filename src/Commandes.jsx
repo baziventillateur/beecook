@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase, euros, dateFr, messageErreur, chargerConfig, paiement, heureDe, heureCourte } from './supabase.js'
 import Conversation from './Conversation.jsx'
 import { Noter, ModaleNotation, Note } from './Avis.jsx'
+import SuiviAnime, { useSuiviRepas } from './SuiviAnime.jsx'
 
 const STATUTS = {
   en_attente: ['En attente', 'gris'],
@@ -54,6 +55,20 @@ function SuiviLivraison({ l, cuisiniere }) {
       {l.suivi_url && <> · <a href={l.suivi_url} target="_blank" rel="noreferrer">Suivre</a></>}
       {l.coursier_tel && <> · <a href={`tel:${l.coursier_tel}`}>Appeler</a></>}
     </div>
+  )
+}
+
+// Suivi animé d'une commande (livraison ou retrait), avec l'appel au livreur une fois trouvé.
+function SuiviCommande({ c, l }) {
+  const suivi = useSuiviRepas(c, l)
+  if (!suivi) return null
+  return (
+    <SuiviAnime {...suivi} enfants={(l?.coursier_tel || l?.suivi_url) && (
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        {l.coursier_tel && <a className="btn clair petit" href={`tel:${l.coursier_tel}`}>Appeler le livreur</a>}
+        {l.suivi_url && <a className="btn clair petit" href={l.suivi_url} target="_blank" rel="noreferrer">Suivi du coursier</a>}
+      </div>
+    )} />
   )
 }
 
@@ -267,7 +282,6 @@ export default function Commandes({ user, estCuisiniere }) {
                   {c.cuisinieres?.nom} · {dateFr(c.date_retrait)} · {euros(c.total_cents)}
                   {c.reduction_cents > 0 && <span className="badge vert" style={{ marginLeft: 4 }}>−{euros(c.reduction_cents)}</span>}
                 </div>
-                {c.mode === 'livraison' && EN_COURS.includes(c.statut) && <SuiviLivraison l={suivis[c.id]} />}
               </div>
               <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                 <BoutonMessage nonLus={nonLus[c.id]} onClick={() => setConversation({ c, cuisiniere: false })} />
@@ -282,6 +296,9 @@ export default function Commandes({ user, estCuisiniere }) {
                   <button className="btn miel petit" onClick={() => setEnNotation(c.id)}>Noter</button>
                 )}
               </div>
+              {EN_COURS.includes(c.statut) && !(c.statut === 'en_attente' && config.paiement_actif) && (
+                <div style={{ width: '100%' }}><SuiviCommande c={c} l={suivis[c.id]} /></div>
+              )}
               {c.mode === 'retrait' && (c.statut === 'payee' || c.statut === 'prete' || (c.statut === 'en_attente' && !config.paiement_actif)) && (
                 <AdresseRetrait commandeId={c.id} />
               )}

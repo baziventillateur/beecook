@@ -1,4 +1,5 @@
-// BeeCook — e-mails envoyés avec Resend : bienvenue sur la liste de lancement, récompense -50 %.
+// BeeCook — e-mails envoyés avec Resend : bienvenue sur la liste de lancement, récompense -50 %,
+// et le suivi d'un colis pour son destinataire ({ type: 'colis', colis_id }), une seule fois par colis.
 // Appelée par la base avec { type, user_id } ; relit tout elle-même avec le rôle service.
 // Chaque e-mail n'est envoyé qu'une fois par personne (table beecook.emails_envoyes),
 // et seulement si beecook.reglages « emails_actifs » vaut « oui ».
@@ -38,11 +39,54 @@ ${o.corps}
 </table></td></tr></table></body></html>`;
 }
 
+// Le destinataire d'un colis reçoit le lien de suivi et le code à donner au livreur.
+async function emailColis(colisId: string) {
+  if (!UUID.test(colisId)) return json({ ok: false }, 400);
+  const r = await reglages();
+  if (r.emails_actifs !== 'oui' || !RESEND_API_KEY) return json({ ok: true, skipped: 'inactif' });
+  const { data: prise } = await supabase.from('colis').update({ email_dest_at: new Date().toISOString() })
+    .eq('id', colisId).is('email_dest_at', null).neq('statut', 'attente_paiement')
+    .select('dest_email, dest_nom, dep_nom, dep_ville, dest_ville, code_remise, suivi_jeton, retrait_at, taille');
+  const c = prise?.[0];
+  if (!c) return json({ ok: true, skipped: 'deja_envoye' });
+  const site = (r.site_url || 'https://baziventillateur.github.io/beecook/').replace(/\/?$/, '/');
+  const expediteur = String(c.dep_nom).split(' ')[0];
+  const prenom = String(c.dest_nom).split(' ')[0];
+  const quand = new Date(c.retrait_at).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  const html = gabarit({
+    site,
+    apercu: `Code de remise : ${c.code_remise}. Suis ton colis en direct.`,
+    titre: `${esc(expediteur)} t’envoie un colis`,
+    corps: `<p style="margin:0 0 12px;font-size:15px;line-height:1.5">Bonjour ${esc(prenom)}, un livreur BeeCook va t’apporter un colis de la part de ${esc(expediteur)} (${esc(c.dep_ville)} → ${esc(c.dest_ville)}). Il le récupère ${esc(quand)}.</p>
+<div style="background:#0A0A0E;color:#ffffff;border-radius:12px;padding:16px;text-align:center">
+<div style="font-size:13px;color:#CFCFD6">Ton code de remise</div>
+<div style="font-size:34px;font-weight:bold;letter-spacing:8px;color:#FFD84D;margin:4px 0">${esc(c.code_remise)}</div>
+<div style="font-size:13px;color:#CFCFD6">Donne ce code au livreur quand il te remet le colis. Ne le donne à personne d’autre.</div></div>`,
+    bouton: 'Suivre mon colis', lien: `${site}?suivi=${c.suivi_jeton}`,
+    note: `Tu reçois cet e-mail parce que ${esc(expediteur)} t’envoie un colis avec BeeCook. Une question ? Réponds simplement à cet e-mail.`,
+  });
+  const envoi = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      from: r.email_from || 'BeeCook <bonjour@beecook.fr>', to: [c.dest_email], reply_to: r.email_reply_to || undefined,
+      subject: `${expediteur} t’envoie un colis : code ${c.code_remise}`, html, tags: [{ name: 'type', value: 'colis' }],
+    }),
+  });
+  if (!envoi.ok) {
+    await supabase.from('colis').update({ email_dest_at: null }).eq('id', colisId);
+    console.error('resend colis', envoi.status, await envoi.text());
+    return json({ ok: false, error: 'envoi' }, 502);
+  }
+  return json({ ok: true, sent: 'colis' });
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ ok: false }, 405);
   const body = await req.json().catch(() => null);
   const type = String(body?.type ?? '');
   const userId = String(body?.user_id ?? '');
+  if (type === 'colis') return emailColis(String(body?.colis_id ?? ''));
   if (!TYPES.includes(type) || !UUID.test(userId)) return json({ ok: false }, 400);
 
   const r = await reglages();

@@ -19,13 +19,33 @@ export async function chercherLieux(texte) {
   const res = await fetch(`https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(texte)}&limit=5`)
   if (!res.ok) throw new Error('Recherche d’adresse indisponible pour le moment.')
   const json = await res.json()
-  return (json.features ?? []).map((f) => ({
-    label: f.properties.label,
-    ville: f.properties.city || f.properties.name,
-    codePostal: f.properties.postcode,
+  return (json.features ?? []).map(lieu)
+}
+
+// Un résultat IGN → { label, rue, ville, codePostal, type, lat, lng } (rue : « 12 Rue des Lilas »).
+function lieu(f) {
+  const p = f.properties
+  return {
+    label: p.label,
+    rue: p.type === 'municipality' ? '' : p.name,
+    ville: p.city || p.name,
+    codePostal: p.postcode,
+    type: p.type,
     lng: f.geometry.coordinates[0],
     lat: f.geometry.coordinates[1],
-  }))
+  }
+}
+
+// Adresse la plus proche d'un point (bouton « Me localiser »), ou null.
+export async function adresseDuPoint(lat, lng) {
+  try {
+    const res = await fetch(`https://data.geopf.fr/geocodage/reverse?lon=${lng}&lat=${lat}&limit=1&index=address`)
+    if (!res.ok) return null
+    const f = (await res.json()).features?.[0]
+    return f ? { ...lieu(f), lat, lng } : null
+  } catch {
+    return null
+  }
 }
 
 // Ville la plus proche d'un point (pour afficher « Autour de Argenteuil »).

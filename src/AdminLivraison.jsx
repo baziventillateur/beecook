@@ -14,7 +14,7 @@ const ETATS = {
 const VEHICULES = { velo: 'vélo', scooter: 'scooter', voiture: 'voiture', pied: 'à pied' }
 
 // Champ numérique enregistré à la sortie du champ (réglage admin).
-function Reglage({ nom, valeur, unite, cle, diviseur = 1, onChange }) {
+export function Reglage({ nom, valeur, unite, cle, diviseur = 1, onChange }) {
   const texte = (x) => (diviseur === 100 ? (x / 100).toFixed(2) : String(x)).replace('.', ',')
   const [v, setV] = useState(texte(valeur))
   useEffect(() => { setV(texte(valeur)) }, [valeur, diviseur])

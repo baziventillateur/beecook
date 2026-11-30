@@ -12,10 +12,11 @@ export function useCourses() {
   const [occupe, setOccupe] = useState(null)
   const [erreur, setErreur] = useState('')
 
+  // Courses de repas et colis à livrer, chargés ensemble.
   function charger() {
-    return supabase.rpc('livreur_courses').then(({ data, error }) => {
-      if (error) setErreur(messageErreur(error))
-      setDonnees(data || null)
+    return Promise.all([supabase.rpc('livreur_courses'), supabase.rpc('livreur_colis')]).then(([r, k]) => {
+      if (r.error) setErreur(messageErreur(r.error))
+      setDonnees(r.data ? { ...r.data, colis: k.data || { proposes: [], miens: [], faits: [], gains_cents: 0 } } : null)
     })
   }
   useEffect(() => {
@@ -28,7 +29,7 @@ export function useCourses() {
 
   async function agir(nom, params, confirmation) {
     if (confirmation && !window.confirm(confirmation)) return false
-    setOccupe(params.p_commande || nom)
+    setOccupe(params.p_commande || params.p_id || nom)
     setErreur('')
     const { error } = await supabase.rpc(nom, params)
     setOccupe(null)
@@ -124,6 +125,105 @@ export function ListeFaites({ faites }) {
         ))}
       </div>
       {faites.length > 5 && <button className="lien" onClick={() => setToutes(!toutes)}>{toutes ? t('reduire') : `${t('tout_voir')} (${faites.length})`}</button>}
+    </div>
+  )
+}
+
+const carteColis = (a, cp, v) => carte(`${a}, ${cp} ${v}`)
+
+// Un colis proposé : taille, villes, heure de retrait, montant.
+export function ColisPropose({ c, occupe, onAccepter }) {
+  const { t, euros, date, heure } = useLangue()
+  return (
+    <div className="carte course course-colis">
+      <div className="course-haut">
+        <div>
+          <span className="badge-colis"><Icone nom="colis" taille={14} /> {t(`colis_${c.taille}`)} · {String(c.distance_km).replace('.', ',')} km</span>
+          <div className="muted"><Icone nom="horloge" taille={13} /> {t('colis_retrait', { jour: date(c.retrait_at), heure: heure(c.retrait_at) })}</div>
+        </div>
+        <span className="montant">{euros(c.prix_cents)}</span>
+      </div>
+      <div className="trajet">
+        <div><span className="pastille" />{c.dep_code_postal} {c.dep_ville}<span className="muted"> · {t('chez_expediteur')}</span></div>
+        <div><span className="pastille arrivee" />{c.dest_code_postal} {c.dest_ville}<span className="muted"> · {t('chez_destinataire')}</span></div>
+      </div>
+      <div className="course-bas">
+        <span className="muted">{t('colis')}</span>
+        <button className="btn" disabled={occupe === c.id} onClick={onAccepter}>{t('accepter')}</button>
+      </div>
+    </div>
+  )
+}
+
+// Un colis accepté : les adresses, les appels, puis récupéré et livré (avec le code du destinataire).
+export function ColisEnCours({ c, occupe, agir, onRecharger }) {
+  const { t, euros, date, heure } = useLangue()
+  const [code, setCode] = useState('')
+  const [saisie, setSaisie] = useState(false)
+  const [message, setMessage] = useState('')
+  const [envoi, setEnvoi] = useState(false)
+  const recuperee = c.statut === 'recuperee'
+  async function livrer() {
+    setEnvoi(true)
+    setMessage('')
+    const { data, error } = await supabase.rpc('livreur_colis_etape', { p_id: c.id, p_etape: 'livree', p_code: code })
+    setEnvoi(false)
+    if (error) return setMessage(messageErreur(error))
+    if (!data?.ok) return setMessage(data?.bloque ? t('code_bloque') : `${t('code_faux')} ${t('essais_restants', { n: data?.essais_restants ?? 0 })}`)
+    onRecharger()
+  }
+  async function signaler() {
+    const texte = window.prompt(t('signaler_question'))
+    if (texte === null) return
+    const { error } = await supabase.rpc('livreur_colis_probleme', { p_id: c.id, p_texte: texte })
+    setMessage(error ? messageErreur(error) : t('signale_ok'))
+  }
+  return (
+    <div className="carte course course-colis">
+      <div className="course-haut">
+        <div>
+          <span className="badge-colis"><Icone nom="colis" taille={14} /> {t(`colis_${c.taille}`)}</span>
+          <div className="muted">{recuperee ? t('vers_destinataire') : t('colis_retrait', { jour: date(c.retrait_at), heure: heure(c.retrait_at) })}</div>
+          {c.contenu && <div className="muted">{t('contenu')} : {c.contenu}</div>}
+        </div>
+        <span className="montant">{euros(c.remuneration_cents)}</span>
+      </div>
+      <div className="trajet">
+        <div className={recuperee ? 'fait' : ''}>
+          <span className="pastille" />
+          <b>{c.dep_nom}</b>
+          <div className="muted"><a href={carteColis(c.dep_adresse, c.dep_code_postal, c.dep_ville)} target="_blank" rel="noreferrer">{c.dep_adresse}, {c.dep_code_postal} {c.dep_ville}</a>{c.dep_complement ? ` · ${c.dep_complement}` : ''}</div>
+          <a className="lien" href={`tel:${c.dep_telephone}`}>{t('appeler_expediteur')}</a>
+        </div>
+        <div>
+          <span className="pastille arrivee" />
+          <b>{c.dest_nom}</b>
+          <div className="muted"><a href={carteColis(c.dest_adresse, c.dest_code_postal, c.dest_ville)} target="_blank" rel="noreferrer">{c.dest_adresse}, {c.dest_code_postal} {c.dest_ville}</a>{c.dest_complement ? ` · ${c.dest_complement}` : ''}</div>
+          <a className="lien" href={`tel:${c.dest_telephone}`}>{t('appeler_destinataire')}</a>
+        </div>
+      </div>
+      {recuperee && saisie && (
+        <div className="code-remise">
+          <b>{t('code_titre')}</b>
+          <span className="muted">{t('code_aide')}</span>
+          <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" autoComplete="one-time-code" placeholder="• • • •" dir="ltr" aria-label={t('code_titre')} />
+          <button className="btn miel large" disabled={code.length !== 4 || envoi} onClick={livrer}>{envoi ? '…' : t('valider_code')}</button>
+        </div>
+      )}
+      {message && <div className="bandeau alerte">{message}</div>}
+      <div className="course-bas">
+        {c.statut === 'acceptee' ? (
+          <>
+            <button className="lien" disabled={occupe === c.id} onClick={() => agir('livreur_colis_desister', { p_id: c.id }, t('confirmer_desister'))}>{t('me_desister')}</button>
+            <button className="btn" disabled={occupe === c.id} onClick={() => agir('livreur_colis_etape', { p_id: c.id, p_etape: 'recuperee' })}>{t('j_ai_recupere_colis')}</button>
+          </>
+        ) : (
+          <>
+            <button className="lien" onClick={signaler}>{t('signaler')}</button>
+            {!saisie && <button className="btn miel" onClick={() => setSaisie(true)}>{t('colis_livre')}</button>}
+          </>
+        )}
+      </div>
     </div>
   )
 }

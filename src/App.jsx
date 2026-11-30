@@ -9,8 +9,14 @@ import Admin from './Admin.jsx'
 import Cloche from './Cloche.jsx'
 import Vitrine from './Vitrine.jsx'
 import { NotationsEnAttente } from './Avis.jsx'
+import Reglages from './Reglages.jsx'
+import Colis, { SuiviPublic } from './Colis.jsx'
 
-const ONGLETS = ['decouvrir', 'commandes', 'cuisiner', 'admin']
+// reglages et colis ne sont pas dans la barre : on y arrive par la roue des réglages (ou une notification).
+const ONGLETS = ['decouvrir', 'commandes', 'cuisiner', 'admin', 'reglages', 'colis']
+
+// Suivi d'un colis par son destinataire (?suivi=…), avec ou sans compte.
+const JETON_SUIVI = new URLSearchParams(window.location.search).get('suivi')
 
 // L'espace livreur est une appli à part (livreur/), installée séparément.
 const APPLI_LIVREUR = './livreur/'
@@ -75,6 +81,7 @@ export default function App() {
       </main>
     )
   }
+  if (JETON_SUIVI) return <SuiviPublic jeton={JETON_SUIVI} />
   if (session === undefined) return <main className="ecran-centre"><p className="muted">Chargement…</p></main>
   if (!session) return <Visiteur />
   return <Espace user={session.user} />
@@ -116,6 +123,8 @@ function Espace({ user }) {
   const [estCuisiniere, setEstCuisiniere] = useState(false)
   const [schemaFerme, setSchemaFerme] = useState(false)
   const [confirmation, setConfirmation] = useState(null)
+  const [retourColis, setRetourColis] = useState('')
+  const [nbColis, setNbColis] = useState(0)
 
   useEffect(() => {
     const signaler = () => supabase.rpc('touch').then(({ error }) => setSchemaFerme(schemaNonExpose(error)))
@@ -151,6 +160,18 @@ function Espace({ user }) {
     } else if (boutique === 'annule') {
       setRetourBoutique('annule')
     }
+    // Retour du paiement d'un envoi de colis.
+    const colis = params.get('colis')
+    const idColis = params.get('id')
+    if (colis === 'ok' && idColis) {
+      setRetourColis('Vérification du paiement…')
+      paiement('colis_confirmer', { colis_id: idColis }).then((r) => setRetourColis(r?.payee
+        ? 'Paiement reçu, merci ! On prévient les livreurs autour de toi. Le destinataire reçoit le suivi par e-mail.'
+        : 'Paiement pas encore confirmé. Si tu as bien payé, actualise dans un instant.'))
+    } else if (colis === 'annule') {
+      setRetourColis('Paiement annulé : ton envoi est enregistré, tu peux le payer ou l’annuler ci-dessous.')
+    }
+    supabase.rpc('mes_colis').then(({ data }) => setNbColis((Array.isArray(data) ? data : []).filter((c) => ['proposee', 'acceptee', 'recuperee'].includes(c.statut)).length))
     if (window.location.search) window.history.replaceState(null, '', window.location.pathname)
     return () => {
       clearInterval(minuteur)
@@ -165,6 +186,7 @@ function Espace({ user }) {
     setConfirmation(null)
     setRetourPaiement(null)
     setRetourBoutique(null)
+    setRetourColis('')
     setOnglet(o)
     window.scrollTo(0, 0)
   }
@@ -182,7 +204,11 @@ function Espace({ user }) {
         </div>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           <Cloche user={user} onAller={(o) => (o === 'livrer' ? window.location.assign(APPLI_LIVREUR) : aller(ONGLETS.includes(o) ? o : 'commandes'))} />
-          <button className="btn clair petit" onClick={() => supabase.auth.signOut()}>Déconnexion</button>
+          <button className={`btn clair petit bouton-reglages ${onglet === 'reglages' || onglet === 'colis' ? 'actif' : ''}`} onClick={() => aller('reglages')} aria-label="Réglages">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+            </svg>
+          </button>
         </div>
       </header>
 
@@ -222,6 +248,8 @@ function Espace({ user }) {
         {onglet === 'commandes' && <Commandes key={retourPaiement || "c"} user={user} estCuisiniere={estCuisiniere} />}
         {onglet === 'cuisiner' && <Cuisiner key={retourBoutique || 'c'} user={user} retourBoutique={retourBoutique} onProfilChange={(p) => setEstCuisiniere(!!p)} />}
         {onglet === 'admin' && admin && <Admin />}
+        {onglet === 'reglages' && <Reglages user={user} nbColis={nbColis} estLivreur={estLivreur} onColis={() => aller('colis')} />}
+        {onglet === 'colis' && <Colis retour={retourColis} onRetour={() => aller('reglages')} />}
       </main>
       <NotationsEnAttente actif={!plat} />
 

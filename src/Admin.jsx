@@ -3,18 +3,20 @@ import { supabase, dateFr, messageErreur } from './supabase.js'
 import { Liste, Kpi, euroAdmin } from './AdminCommun.jsx'
 import AdminLivraison from './AdminLivraison.jsx'
 import AdminBoutique from './AdminBoutique.jsx'
+import AdminColis from './AdminColis.jsx'
 
 export default function Admin() {
   const [partie, setPartie] = useState('ensemble')
   return (
     <>
       <div className="segments" role="tablist">
-        {[['ensemble', 'Vue d’ensemble'], ['livraison', 'Livraison'], ['boutique', 'Boutique']].map(([cle, texte]) => (
+        {[['ensemble', 'Vue d’ensemble'], ['livraison', 'Livraison'], ['colis', 'Colis'], ['boutique', 'Boutique']].map(([cle, texte]) => (
           <button key={cle} role="tab" aria-selected={partie === cle} className={partie === cle ? 'actif' : ''} onClick={() => setPartie(cle)}>{texte}</button>
         ))}
       </div>
       {partie === 'ensemble' && <Ensemble />}
       {partie === 'livraison' && <AdminLivraison />}
+      {partie === 'colis' && <AdminColis />}
       {partie === 'boutique' && <AdminBoutique />}
     </>
   )

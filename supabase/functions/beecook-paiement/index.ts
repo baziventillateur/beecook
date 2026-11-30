@@ -12,6 +12,8 @@
 //  - le versement 'verser' paie aussi le livreur BeeCook de la course (prix de la livraison), une seule fois
 //  - { action: 'boutique_payer', boutique_id }     : la cuisinière règle sa commande de fournitures (boutique BeeCook)
 //  - { action: 'boutique_confirmer', boutique_id } : relit ce paiement chez Stripe et marque la commande payée
+//  - { action: 'colis_payer' | 'colis_confirmer', colis_id } : envoi d'un colis (paiement, puis la course est proposée aux livreurs)
+//  - { action: 'verser_colis' | 'rembourser_colis', colis_id } : appelées par la base (colis livré / annulé après paiement)
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
 const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
@@ -156,6 +158,62 @@ async function rembourser(commandeId: string) {
   }
 }
 
+// Paiement du livreur pour un colis livré : le prix de la course, une seule fois.
+async function verserColis(colisId: string) {
+  const { data: c } = await supabase.from('colis')
+    .select('id, statut, livreur_id, remuneration_cents, livreur_paye_at, paye_at, payment_intent_id, prix_cents')
+    .eq('id', colisId).maybeSingle();
+  if (!c || c.statut !== 'livree' || !c.livreur_id || c.livreur_paye_at || !c.remuneration_cents || !c.paye_at) return { ok: true, verse: false };
+  const { data: v } = await supabase.from('livreurs').select('stripe_account_id, versements_actifs').eq('user_id', c.livreur_id).maybeSingle();
+  if (!v?.stripe_account_id || !v.versements_actifs) {
+    await notifier(c.livreur_id, 'Ouvre ton compte de versement',
+      `${euros(c.remuneration_cents)} t’attendent : termine ton compte de versement dans ton dossier.`, 'livrer');
+    return { ok: true, verse: false, raison: 'sans_compte' };
+  }
+  try {
+    const params: Record<string, string> = {
+      amount: String(c.remuneration_cents), currency: 'eur', destination: v.stripe_account_id,
+      transfer_group: `beecook-colis-${c.id}`, description: 'Colis BeeCook',
+      'metadata[app]': 'beecook', 'metadata[colis_id]': c.id, 'metadata[type]': 'livreur_colis',
+    };
+    if (c.payment_intent_id && c.remuneration_cents <= c.prix_cents) {
+      const pi = await stripe('GET', `payment_intents/${c.payment_intent_id}`);
+      if (pi.latest_charge) params.source_transaction = String(pi.latest_charge);
+    }
+    const t = await stripe('POST', 'transfers', params, `beecook-livreur-colis-${c.id}`);
+    await supabase.from('colis').update({ livreur_paye_at: new Date().toISOString(), livreur_transfert_id: t.id })
+      .eq('id', c.id).is('livreur_paye_at', null);
+    await notifier(c.livreur_id, 'Colis payé', `${euros(c.remuneration_cents)} sont en route vers ton compte.`, 'livrer');
+    return { ok: true, verse: true };
+  } catch (e) {
+    console.error('versement colis', String(e));
+    return { ok: false, verse: false };
+  }
+}
+
+async function rembourserColis(colisId: string) {
+  const { data: prise } = await supabase.from('colis').update({ remboursement_statut: 'en_cours' })
+    .eq('id', colisId).eq('statut', 'annulee').not('paye_at', 'is', null)
+    .or('remboursement_statut.is.null,remboursement_statut.eq.echec')
+    .select('id, payment_intent_id, prix_cents, expediteur_id');
+  const c = prise?.[0];
+  if (!c?.payment_intent_id) return { ok: true, rembourse: false };
+  try {
+    await stripe('POST', 'refunds', {
+      payment_intent: c.payment_intent_id, 'metadata[app]': 'beecook', 'metadata[colis_id]': c.id,
+    }, `beecook-remboursement-colis-${c.id}`);
+    await supabase.from('colis').update({ remboursement_statut: 'rembourse', rembourse_at: new Date().toISOString() }).eq('id', c.id);
+    await notifier(c.expediteur_id, 'Remboursement effectué', `${euros(c.prix_cents)} vont être recrédités sur ta carte.`, 'colis');
+    return { ok: true, rembourse: true };
+  } catch (e) {
+    await supabase.from('colis').update({ remboursement_statut: 'echec' }).eq('id', c.id);
+    console.error('remboursement colis', String(e));
+    return { ok: false, rembourse: false };
+  }
+}
+
+const TAILLES: Record<string, string> = { petit: 'petit colis', moyen: 'colis moyen', grand: 'grand colis' };
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
   if (req.method !== 'POST') return json({ ok: false }, 405);
@@ -176,6 +234,12 @@ Deno.serve(async (req) => {
         return json({ ok: cuisiniere.ok && livreur.ok, cuisiniere, livreur });
       }
       return json(await rembourser(commandeId));
+    }
+
+    if (action === 'verser_colis' || action === 'rembourser_colis') {
+      const colisId = String(body?.colis_id ?? '');
+      if (!UUID.test(colisId)) return json({ ok: false }, 400);
+      return json(action === 'verser_colis' ? await verserColis(colisId) : await rembourserColis(colisId));
     }
 
     const jeton = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
@@ -271,6 +335,46 @@ Deno.serve(async (req) => {
       return json({ ok: true, url: s.url });
     }
 
+    if (action === 'colis_payer' || action === 'colis_confirmer') {
+      const colisId = String(body?.colis_id ?? '');
+      if (!UUID.test(colisId)) return json({ ok: false }, 400);
+      const { data: c } = await supabase.from('colis')
+        .select('id, expediteur_id, statut, prix_cents, taille, dep_ville, dest_ville, checkout_session_id')
+        .eq('id', colisId).eq('expediteur_id', user.id).maybeSingle();
+      if (!c) return json({ ok: false, message: 'Envoi introuvable' }, 404);
+      if (c.statut !== 'attente_paiement') return json({ ok: true, payee: c.statut !== 'annulee' });
+
+      if (c.checkout_session_id) {
+        const s = await stripe('GET', `checkout/sessions/${c.checkout_session_id}`);
+        if (s.payment_status === 'paid' && s.metadata?.colis_id === c.id && Number(s.amount_total) === c.prix_cents) {
+          await supabase.from('colis').update({
+            statut: 'proposee', paye_at: new Date().toISOString(), payment_intent_id: String(s.payment_intent ?? ''), updated_at: new Date().toISOString(),
+          }).eq('id', c.id).eq('statut', 'attente_paiement');
+          return json({ ok: true, payee: true });
+        }
+        if (action === 'colis_payer' && s.status === 'open' && s.url) return json({ ok: true, url: s.url });
+      }
+      if (action === 'colis_confirmer') return json({ ok: true, payee: false });
+
+      const s = await stripe('POST', 'checkout/sessions', {
+        mode: 'payment', locale: 'fr', client_reference_id: c.id, customer_email: user.email ?? '',
+        success_url: `${site}?colis=ok&id=${c.id}&onglet=colis`, cancel_url: `${site}?colis=annule&id=${c.id}&onglet=colis`,
+        expires_at: String(Math.floor(Date.now() / 1000) + 30 * 60),
+        'line_items[0][quantity]': '1',
+        'line_items[0][price_data][currency]': 'eur',
+        'line_items[0][price_data][unit_amount]': String(c.prix_cents),
+        'line_items[0][price_data][product_data][name]': `BeeCook — Livraison d’un ${TAILLES[c.taille] ?? 'colis'} · ${c.dep_ville} → ${c.dest_ville}`.slice(0, 120),
+        'payment_intent_data[statement_descriptor_suffix]': 'BEECOOK',
+        'payment_intent_data[transfer_group]': `beecook-colis-${c.id}`,
+        'payment_intent_data[metadata][app]': 'beecook',
+        'payment_intent_data[metadata][type]': 'colis',
+        'payment_intent_data[metadata][colis_id]': c.id,
+        'metadata[app]': 'beecook', 'metadata[type]': 'colis', 'metadata[colis_id]': c.id,
+      });
+      await supabase.from('colis').update({ checkout_session_id: s.id }).eq('id', c.id);
+      return json({ ok: true, url: s.url });
+    }
+
     if (action === 'livreur_compte_etat' || action === 'livreur_compte_ouvrir') {
       const { data: v } = await supabase.from('livreurs').select('user_id, stripe_account_id, statut_juridique').eq('user_id', user.id).maybeSingle();
       if (!v) return json({ ok: false, message: 'Commence par ton profil de livreur' }, 403);
@@ -306,6 +410,9 @@ Deno.serve(async (req) => {
         const { data: enAttente } = await supabase.from('livraisons').select('commande_id').eq('livreur_id', user.id)
           .eq('statut', 'livree').eq('prestataire', 'interne').is('livreur_paye_at', null).limit(20);
         for (const x of enAttente ?? []) if ((await verserLivreur(x.commande_id)).verse) rattrapes++;
+        const { data: colisEnAttente } = await supabase.from('colis').select('id').eq('livreur_id', user.id)
+          .eq('statut', 'livree').is('livreur_paye_at', null).limit(20);
+        for (const x of colisEnAttente ?? []) if ((await verserColis(x.id)).verse) rattrapes++;
       }
       return json({ ok: true, compte: true, actif, infos_envoyees: !!a.details_submitted, rattrapes });
     }

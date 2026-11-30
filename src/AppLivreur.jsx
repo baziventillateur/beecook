@@ -3,7 +3,7 @@ import { supabase, configManquante } from './supabase.js'
 import Cloche from './Cloche.jsx'
 import Installer from './Installer.jsx'
 import ActiverNotifs from './ActiverNotifs.jsx'
-import { useCourses, CourseProposee, CourseEnCours, ListeFaites } from './Livrer.jsx'
+import { useCourses, CourseProposee, CourseEnCours, ListeFaites, ColisPropose, ColisEnCours } from './Livrer.jsx'
 import DossierLivreur, { ecranAReprendre, avancement } from './DossierLivreur.jsx'
 import AccueilLivreur from './AccueilLivreur.jsx'
 import { FournisseurLangue, useLangue, ChoixLangue } from './langue.jsx'
@@ -157,7 +157,13 @@ function Espace({ user }) {
   }
 
   const v = donnees.livreur
-  const enCours = donnees.miennes
+  const colis = donnees.colis || { proposes: [], miens: [], faits: [], gains_cents: 0 }
+  const enCours = [...donnees.miennes, ...colis.miens]
+  // Repas et colis livrés, dans la même liste (du plus récent au plus ancien).
+  const faites = [...donnees.faites, ...colis.faits.map((k) => ({
+    commande_id: k.id, date_livraison: String(k.livree_at).slice(0, 10), livree_at: k.livree_at,
+    remuneration_cents: k.remuneration_cents, ville: k.dest_ville, plat: t(`colis_${k.taille}`), paye: k.paye,
+  }))].sort((a, b) => String(b.livree_at).localeCompare(String(a.livree_at)))
   const vehicules = { velo: t('velo'), scooter: t('scooter'), voiture: t('voiture'), pied: t('a_pied') }
 
   return (
@@ -213,7 +219,7 @@ function Espace({ user }) {
                 <b style={{ color: 'var(--miel)' }}>{t('courses_en_cours_nb', { n: enCours.length })}</b> · {t('voir_adresses')}
               </button>
             )}
-            {v.statut === 'valide' && donnees.proposees.length === 0 && (
+            {v.statut === 'valide' && donnees.proposees.length === 0 && colis.proposes.length === 0 && (
               <div className="carte vide-course"><Icone nom="cloche" taille={28} /><b>{t('pas_de_course')}</b><p className="muted">{t('pas_de_course_texte')}</p></div>
             )}
             {v.statut === 'en_verification' && (
@@ -224,6 +230,10 @@ function Espace({ user }) {
                 <CourseProposee key={c.commande_id} c={c} occupe={occupe}
                   onAccepter={async () => { if (await agir('livreur_accepter', { p_commande: c.commande_id })) aller('encours') }} />
               ))}
+              {colis.proposes.map((c) => (
+                <ColisPropose key={c.id} c={c} occupe={occupe}
+                  onAccepter={async () => { if (await agir('livreur_colis_accepter', { p_id: c.id })) aller('encours') }} />
+              ))}
             </div>
           </>
         )}
@@ -233,7 +243,8 @@ function Espace({ user }) {
             <h1>{t('onglet_encours')}</h1>
             {enCours.length === 0 && <div className="carte vide-course"><Icone nom="scooter" taille={28} /><b>{t('aucune_en_cours')}</b><p className="muted">{t('aucune_en_cours_texte')}</p></div>}
             <div className="grille-2">
-              {enCours.map((c) => <CourseEnCours key={c.commande_id} c={c} occupe={occupe} agir={agir} />)}
+              {donnees.miennes.map((c) => <CourseEnCours key={c.commande_id} c={c} occupe={occupe} agir={agir} />)}
+              {colis.miens.map((c) => <ColisEnCours key={c.id} c={c} occupe={occupe} agir={agir} onRecharger={charger} />)}
             </div>
           </>
         )}
@@ -242,11 +253,11 @@ function Espace({ user }) {
           <>
             <h1>{t('mes_gains')}</h1>
             <div className="kpis">
-              <div className="kpi sombre"><div className="valeur">{euros(donnees.gains_cents)}</div><div className="nom">{t('total_livre')}</div></div>
-              <div className="kpi"><div className="valeur">{donnees.faites.length}</div><div className="nom">{t('courses_livrees')}</div></div>
+              <div className="kpi sombre"><div className="valeur">{euros(donnees.gains_cents + colis.gains_cents)}</div><div className="nom">{t('total_livre')}</div></div>
+              <div className="kpi"><div className="valeur">{faites.length}</div><div className="nom">{t('courses_livrees')}</div></div>
             </div>
             <p className="muted">{t('gains_texte')}</p>
-            <ListeFaites faites={donnees.faites} />
+            <ListeFaites faites={faites} />
           </>
         )}
 
