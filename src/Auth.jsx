@@ -4,7 +4,16 @@ import { RACINE } from './chemins.js'
 
 // Connexion sans mot de passe : un code est envoyé par e-mail (comme le secours de covoitgo).
 // Props facultatives : la page de lancement remplace l'introduction et le texte du bouton.
-export default function Auth({ intro, bouton = 'Recevoir mon code', bas, sansCadre = false }) {
+const TEXTES = {
+  email: 'Adresse e-mail', aide: 'Pas de mot de passe : on t’envoie un code à usage unique.', envoi: 'Envoi…', code: 'Code reçu',
+  codeEnvoye: (email) => <>Un code vient d’être envoyé à <b>{email}</b>. Regarde aussi dans les indésirables.</>,
+  connecter: 'Me connecter', verification: 'Vérification…', changer: 'Changer d’adresse ou renvoyer un code',
+  incorrect: 'Code incorrect ou expiré. Vérifie-le ou demande-en un nouveau.',
+}
+
+// textes : remplace les textes du formulaire (appli livreur traduite).
+export default function Auth({ intro, bouton = 'Recevoir mon code', bas, sansCadre = false, textes }) {
+  const x = { ...TEXTES, ...textes }
   const [etape, setEtape] = useState('email')
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
@@ -31,7 +40,7 @@ export default function Auth({ intro, bouton = 'Recevoir mon code', bas, sansCad
     setMessage('')
     const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' })
     setOccupe(false)
-    if (error) setMessage('Code incorrect ou expiré. Vérifie-le ou demande-en un nouveau.')
+    if (error) setMessage(x.incorrect)
   }
 
   // sansCadre : le formulaire seul, à placer dans une autre page (landing de l'appli livreur).
@@ -49,21 +58,21 @@ export default function Auth({ intro, bouton = 'Recevoir mon code', bas, sansCad
       {etape === 'email' ? (
         <form onSubmit={envoyer} style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
           <label className="champ">
-            <span>Adresse e-mail</span>
+            <span>{x.email}</span>
             <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nom@exemple.fr" />
           </label>
-          <button className="btn large" disabled={occupe}>{occupe ? 'Envoi…' : bouton}</button>
-          <p className="muted">Pas de mot de passe : on t’envoie un code à usage unique.</p>
+          <button className="btn large" disabled={occupe}>{occupe ? x.envoi : bouton}</button>
+          <p className="muted">{x.aide}</p>
         </form>
       ) : (
         <form onSubmit={valider} style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
-          <p className="muted">Un code vient d’être envoyé à <b>{email}</b>. Regarde aussi dans les indésirables.</p>
+          <p className="muted">{x.codeEnvoye(email)}</p>
           <label className="champ">
-            <span>Code reçu</span>
+            <span>{x.code}</span>
             <input className="code" inputMode="numeric" autoComplete="one-time-code" required maxLength={10} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
           </label>
-          <button className="btn large" disabled={occupe || code.length < 6}>{occupe ? 'Vérification…' : 'Me connecter'}</button>
-          <button type="button" className="lien" onClick={() => { setEtape('email'); setCode('') }}>Changer d’adresse ou renvoyer un code</button>
+          <button className="btn large" disabled={occupe || code.length < 6}>{occupe ? x.verification : x.connecter}</button>
+          <button type="button" className="lien" onClick={() => { setEtape('email'); setCode('') }}>{x.changer}</button>
         </form>
       )}
       {message && <div className="bandeau alerte">{message}</div>}

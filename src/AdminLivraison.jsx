@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase, dateFr, messageErreur, livraison, heureDe, heureCourte, euros } from './supabase.js'
 import { Liste, Kpi, euroAdmin } from './AdminCommun.jsx'
-import { useLienPrive } from './DossierLivreur.jsx'
+import { useLienPrive } from './lienPrive.js'
 
 const ETATS = {
   echec: ['Sans coursier', 'rouge'],

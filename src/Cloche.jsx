@@ -10,7 +10,7 @@ function quand(iso) {
 }
 
 // Cloche avec badge : le panneau se ferme dès qu'on touche ailleurs.
-export default function Cloche({ user, onAller }) {
+export default function Cloche({ user, onAller, textes = {} }) {
   const [liste, setListe] = useState([])
   const [ouvert, setOuvert] = useState(false)
   const [tout, setTout] = useState(false)
@@ -65,8 +65,8 @@ export default function Cloche({ user, onAller }) {
       </button>
       {ouvert && (
         <div className="carte" style={{ position: 'absolute', right: 0, top: 34, width: 290, maxWidth: '86vw', zIndex: 20, padding: 8 }}>
-          <b style={{ fontSize: 13 }}>Notifications</b>
-          {liste.length === 0 && <p className="muted" style={{ marginTop: 6 }}>Rien de neuf pour l’instant.</p>}
+          <b style={{ fontSize: 13 }}>{textes.titre || 'Notifications'}</b>
+          {liste.length === 0 && <p className="muted" style={{ marginTop: 6 }}>{textes.vide || 'Rien de neuf pour l’instant.'}</p>}
           <div className="liste">
             {visibles.map((n) => (
               <button key={n.id} className="rang" style={{ border: 0, borderBottom: '1px solid var(--bord)', background: 'none', textAlign: 'left', cursor: 'pointer', flexDirection: 'column', alignItems: 'flex-start', gap: 1 }}
@@ -77,7 +77,7 @@ export default function Cloche({ user, onAller }) {
               </button>
             ))}
           </div>
-          {liste.length > 5 && <button className="lien" style={{ marginTop: 4 }} onClick={() => setTout(!tout)}>{tout ? 'Réduire' : `Tout voir (${liste.length})`}</button>}
+          {liste.length > 5 && <button className="lien" style={{ marginTop: 4 }} onClick={() => setTout(!tout)}>{tout ? (textes.reduire || 'Réduire') : `${textes.tout || 'Tout voir'} (${liste.length})`}</button>}
         </div>
       )}
     </div>

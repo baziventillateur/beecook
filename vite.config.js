@@ -62,6 +62,8 @@ export default defineConfig({
       workbox: {
         // Réception des notifications push (fichier public/push-sw.js).
         importScripts: ['push-sw.js'],
+        // La détection du visage (selfie du livreur) se télécharge seulement quand on en a besoin.
+        globIgnores: ['**/face-api*.js', '**/modeles/**'],
         // La page de lancement est une vraie page à part : le service worker ne doit pas la remplacer par l'appli.
         navigateFallbackDenylist: [/\/lancement\//, /\/livreur\//],
         ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^p$/, /^c$/, /^onglet$/],
