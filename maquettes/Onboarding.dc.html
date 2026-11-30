@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Onboarding cuisinière</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#0A0A0E}
+button{font-family:inherit}
+input,textarea{font-family:inherit}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap">
+</helmet>
+<div style="width:100%;max-width:390px;height:844px;box-sizing:border-box;background:#FFFBEF;display:flex;flex-direction:column;position:relative;overflow:hidden">
+  <div style="padding:48px 18px 6px">
+    <div style="display:flex;gap:4px">
+      <div style="flex:1;height:4px;border-radius:2px;background:#0A0A0E"></div>
+      <div style="flex:1;height:4px;border-radius:2px;background:#0A0A0E"></div>
+      <div style="flex:1;height:4px;border-radius:2px;background:#E4DAC0"></div>
+    </div>
+    <div style="font-size:12px;color:#55555F;margin-top:10px">Étape 2 sur 3 · Ton premier plat</div>
+    <div style="font-size:21px;font-weight:800;line-height:1.15;margin-top:2px">Décris ton plat en quelques lignes</div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:10px;padding:8px 18px">
+    <div style="display:flex;align-items:center;gap:10px;border:2px dashed #0A0A0E;border-radius:14px;padding:12px;background:#fff">
+      <div style="width:56px;height:56px;border-radius:12px;background:#FFD84D;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px">+</div>
+      <div>
+        <div style="font-size:13px;font-weight:700">Ajoute une photo</div>
+        <div style="font-size:11px;color:#55555F">Lumière du jour, plat au centre</div>
+      </div>
+    </div>
+    <label style="display:flex;flex-direction:column;gap:4px">
+      <span style="font-size:12px;font-weight:700">Nom du plat</span>
+      <input value="Couscous poulet" style="border:2px solid #0A0A0E;border-radius:10px;padding:8px 10px;font-size:14px;background:#fff">
+    </label>
+    <label style="display:flex;flex-direction:column;gap:4px">
+      <span style="font-size:12px;font-weight:700">Ingrédients</span>
+      <textarea style="border:2px solid #0A0A0E;border-radius:10px;padding:8px 10px;font-size:13px;height:56px;background:#fff">Semoule, poulet, carottes, pois chiches, ras-el-hanout</textarea>
+    </label>
+    <div style="display:flex;gap:8px">
+      <label style="flex:1;display:flex;flex-direction:column;gap:4px">
+        <span style="font-size:12px;font-weight:700">Allergènes</span>
+        <input value="Gluten" style="border:2px solid #0A0A0E;border-radius:10px;padding:8px 10px;font-size:13px;background:#fff">
+      </label>
+      <label style="flex:1;display:flex;flex-direction:column;gap:4px">
+        <span style="font-size:12px;font-weight:700">Prix (€)</span>
+        <input value="9" style="border:2px solid #0A0A0E;border-radius:10px;padding:8px 10px;font-size:13px;background:#fff">
+      </label>
+    </div>
+    <label style="display:flex;flex-direction:column;gap:4px">
+      <span style="font-size:12px;font-weight:700">Temps de préparation avant le service</span>
+      <span style="font-size:12px;color:#55555F">Suggestion : 2 h pour ce plat. Tu peux la modifier.</span>
+      <input value="2 h" style="border:2px solid #0A0A0E;border-radius:10px;padding:8px 10px;font-size:13px;background:#fff">
+    </label>
+  </div>
+  <div style="position:absolute;left:0;right:0;bottom:0;padding:12px 18px 28px;background:#FFFBEF;border-top:1px solid #EFE6CF">
+    <div style="display:flex;gap:8px">
+      <button style="flex:1;border:2px solid #0A0A0E;border-radius:12px;background:#fff;font-size:13px;font-weight:700;padding:9px 0">Retour</button>
+      <button style="flex:2;border:0;border-radius:12px;background:#0A0A0E;color:#FFD84D;font-size:13px;font-weight:700;padding:9px 0">Continuer</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

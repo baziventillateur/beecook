@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Planning cuisinière</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#0A0A0E}
+button{font-family:inherit}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap">
+</helmet>
+<div style="width:100%;max-width:390px;height:844px;box-sizing:border-box;background:#FFFBEF;display:flex;flex-direction:column;position:relative;overflow:hidden">
+  <div style="display:flex;align-items:flex-end;justify-content:space-between;padding:48px 18px 8px">
+    <div>
+      <div style="font-size:12px;color:#55555F">Bonjour Fatima</div>
+      <div style="font-size:22px;font-weight:800;line-height:1.15;margin-top:2px">Ton planning de demain</div>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button aria-label="Messages, 2 non lus" style="position:relative;width:34px;height:34px;border-radius:17px;border:2px solid #0A0A0E;background:#fff;display:flex;align-items:center;justify-content:center;padding:0">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0A0A0E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span style="position:absolute;top:-5px;right:-5px;background:#0A0A0E;color:#FFD84D;font-size:10px;font-weight:800;border-radius:999px;min-width:16px;height:16px;display:flex;align-items:center;justify-content:center;padding:0 4px">2</span>
+      </button>
+      <button aria-label="Notifications, 4 non lues" style="position:relative;width:34px;height:34px;border-radius:17px;border:2px solid #0A0A0E;background:#fff;display:flex;align-items:center;justify-content:center;padding:0">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0A0A0E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+        <span style="position:absolute;top:-5px;right:-5px;background:#0A0A0E;color:#FFD84D;font-size:10px;font-weight:800;border-radius:999px;min-width:16px;height:16px;display:flex;align-items:center;justify-content:center;padding:0 4px">4</span>
+      </button>
+    </div>
+  </div>
+  <div style="display:flex;gap:6px;padding:6px 18px 10px">
+    <button style="border:0;border-radius:10px;background:#0A0A0E;color:#FFD84D;font-size:12px;font-weight:700;padding:6px 0;flex:1">Mer</button>
+    <button style="border:1px solid #0A0A0E;border-radius:10px;background:#fff;font-size:12px;font-weight:600;padding:6px 0;flex:1">Jeu</button>
+    <button style="border:1px solid #0A0A0E;border-radius:10px;background:#fff;font-size:12px;font-weight:600;padding:6px 0;flex:1">Ven</button>
+    <button style="border:1px solid #0A0A0E;border-radius:10px;background:#fff;font-size:12px;font-weight:600;padding:6px 0;flex:1">Sam</button>
+  </div>
+  <div style="margin:0 18px 10px;background:#FFD84D;border-radius:14px;padding:10px 12px">
+    <div style="font-size:12px;font-weight:700">Anti-gaspillage</div>
+    <div style="font-size:13px;margin-top:2px">3 commandes reçues cette nuit. Prévois 2 portions de plus pour le couscous.</div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:8px;padding:0 18px">
+    <div style="background:#fff;border:1px solid #EFE6CF;border-radius:14px;padding:10px 12px;box-shadow:0 6px 16px rgba(10,10,14,.10)">
+      <div role="img" aria-label="Couscous poulet" style="height:112px;border-radius:10px;overflow:hidden;background:#FFFBEF;margin-bottom:8px;box-shadow:0 4px 10px rgba(10,10,14,.12)"><svg viewBox="0 0 100 100" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" aria-hidden="true" style="display:block"><defs><radialGradient id="cs1" cx="40%" cy="35%" r="65%"><stop offset="0" stop-color="#FFF6DC"/><stop offset="1" stop-color="#E2B75E"/></radialGradient></defs><ellipse cx="50" cy="66" rx="42" ry="12" fill="#0A0A0E" opacity=".22"/><ellipse cx="50" cy="58" rx="44" ry="22" fill="#FFFFFF"/><ellipse cx="50" cy="56" rx="37" ry="16" fill="#C9742E"/><path d="M20 54 Q50 24 80 54 Q50 64 20 54Z" fill="url(#cs1)"/><circle cx="38" cy="50" r="5" fill="#A65A22"/><circle cx="58" cy="47" r="5" fill="#8E4A1C"/><circle cx="50" cy="56" r="4.5" fill="#B8692C"/><ellipse cx="66" cy="54" rx="3.5" ry="2.2" fill="#F08A24"/><ellipse cx="32" cy="58" rx="3" ry="2" fill="#F08A24"/><circle cx="72" cy="50" r="2.6" fill="#F2B84B"/><circle cx="28" cy="50" r="2.4" fill="#F2B84B"/><circle cx="50" cy="42" r="2.4" fill="#F2B84B"/><circle cx="62" cy="40" r="1.5" fill="#3E8E41"/><circle cx="44" cy="44" r="1.5" fill="#3E8E41"/></svg></div>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:14px;font-weight:800">Couscous poulet</span>
+        <span style="font-size:12px;font-weight:700;background:#FFF1C2;border-radius:8px;padding:2px 7px">6 portions</span>
+      </div>
+      <div style="font-size:12px;color:#55555F;margin-top:4px">Prêt à 12h · commandes fermées à 10h</div>
+      <div style="font-size:12px;color:#33333D;margin-top:4px">Commandes : 4 retraits, 2 livraisons</div>
+    </div>
+    <div style="background:#fff;border:1px solid #EFE6CF;border-radius:14px;padding:10px 12px;box-shadow:0 6px 16px rgba(10,10,14,.10)">
+      <div role="img" aria-label="Riz sauté aux légumes" style="height:112px;border-radius:10px;overflow:hidden;background:#FFFBEF;margin-bottom:8px;box-shadow:0 4px 10px rgba(10,10,14,.12)"><svg viewBox="0 0 100 100" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" aria-hidden="true" style="display:block"><defs><radialGradient id="rz1" cx="40%" cy="35%" r="65%"><stop offset="0" stop-color="#FFF8E1"/><stop offset="1" stop-color="#EBCB7A"/></radialGradient></defs><ellipse cx="50" cy="66" rx="42" ry="12" fill="#0A0A0E" opacity=".22"/><ellipse cx="50" cy="58" rx="44" ry="22" fill="#FFFFFF"/><ellipse cx="50" cy="58" rx="36" ry="16" fill="#F4E9D0"/><path d="M18 56 Q50 22 82 56 Q50 66 18 56Z" fill="url(#rz1)"/><rect x="36" y="48" width="7" height="6" rx="1.5" fill="#F08A24"/><rect x="54" y="46" width="6" height="6" rx="1.5" fill="#F08A24"/><circle cx="44" cy="54" r="2.8" fill="#5BAA4A"/><circle cx="60" cy="52" r="2.8" fill="#5BAA4A"/><circle cx="70" cy="58" r="2.4" fill="#5BAA4A"/><rect x="28" y="56" width="6" height="5" rx="1.5" fill="#D9483B"/><circle cx="52" cy="60" r="2.2" fill="#FFD84D"/><circle cx="36" cy="44" r="2" fill="#FFD84D"/></svg></div>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:14px;font-weight:800">Riz sauté aux légumes</span>
+        <span style="font-size:12px;font-weight:700;background:#FFF1C2;border-radius:8px;padding:2px 7px">2 portions</span>
+      </div>
+      <div style="font-size:12px;color:#55555F;margin-top:4px">Prêt à 13h · commandes fermées à 11h</div>
+      <div style="font-size:12px;color:#33333D;margin-top:4px">Commandes : 1 retrait</div>
+    </div>
+    <div style="background:#0A0A0E;color:#fff;border-radius:14px;padding:10px 12px">
+      <div style="font-size:13px;font-weight:700">Libre entre 14h et 17h</div>
+      <div style="font-size:12px;color:#CFCFD6;margin-top:2px">Ajoute un créneau pour un plat du soir.</div>
+      <button style="margin-top:8px;border:0;border-radius:10px;background:#FFD84D;color:#0A0A0E;font-size:12px;font-weight:700;padding:6px 10px">Ajouter un plat</button>
+    </div>
+  </div>
+  <div style="position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-around;background:#0A0A0E;padding:10px 0 26px">
+    <span style="color:#FFD84D;font-size:12px;font-weight:700">Planning</span>
+    <span style="color:#fff;font-size:12px">Commandes</span>
+    <span style="color:#fff;font-size:12px">Fournitures</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Panel admin BeeCook</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#0A0A0E;background:#F6F3EA}
+button{font-family:inherit}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap">
+</helmet>
+<div style="width:100%;max-width:1280px;margin:0 auto;box-sizing:border-box;padding:20px 24px;display:flex;flex-direction:column;gap:14px">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <div style="display:flex;align-items:center;gap:10px">
+      <span style="font-size:16px;font-weight:800">BeeCook · Admin</span>
+      <span style="font-size:11px;background:#FFD84D;border-radius:6px;padding:2px 6px;font-weight:700">Exemple de données</span>
+    </div>
+    <div style="display:flex;gap:6px">
+      <button style="border:1px solid #0A0A0E;border-radius:8px;background:#fff;font-size:12px;font-weight:600;padding:5px 10px">7 jours</button>
+      <button style="border:0;border-radius:8px;background:#0A0A0E;color:#FFD84D;font-size:12px;font-weight:700;padding:5px 10px">30 jours</button>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px">
+    <div style="background:#fff;border:1px solid #E4DCC6;border-radius:10px;padding:10px 12px"><div style="font-size:11px;color:#55555F">Inscrits</div><div style="font-size:20px;font-weight:800">[N]</div><div style="font-size:11px;color:#55555F">+[X] % vs période précédente</div><button aria-label="Aide : comment est calculé Inscrits" title="Nombre de comptes créés sur la période, tous rôles confondus." style="border:0;background:none;font-size:11px;color:#55555F;padding:0">ⓘ</button></div>
+    <div style="background:#fff;border:1px solid #E4DCC6;border-radius:10px;padding:10px 12px"><div style="font-size:11px;color:#55555F">Cuisinières validées</div><div style="font-size:20px;font-weight:800">[N]</div><div style="font-size:11px;color:#55555F">[N] en vérification</div></div>
+    <div style="background:#fff;border:1px solid #E4DCC6;border-radius:10px;padding:10px 12px"><div style="font-size:11px;color:#55555F">Commandes</div><div style="font-size:20px;font-weight:800">[N]</div><div style="font-size:11px;color:#55555F">Panier moyen [X] €</div></div>
+    <div style="background:#fff;border:1px solid #E4DCC6;border-radius:10px;padding:10px 12px"><div style="font-size:11px;color:#55555F">Taux de retrait / livraison</div><div style="font-size:20px;font-weight:800">[X] % / [X] %</div><div style="font-size:11px;color:#55555F">Sur les commandes confirmées</div></div>
+    <div style="background:#0A0A0E;color:#fff;border-radius:10px;padding:10px 12px"><div style="font-size:11px;color:#FFD84D">En ligne maintenant</div><div style="font-size:20px;font-weight:800">[N]</div><div style="font-size:11px;color:#CFCFD6">[N] clients · [N] cuisinières</div></div>    <div style="background:#fff;border:1px solid #E4DCC6;border-radius:10px;padding:10px 12px"><div style="font-size:11px;color:#55555F">Livreurs actifs</div><div style="font-size:20px;font-weight:800">[N]</div><div style="font-size:11px;color:#55555F">[N] demandes en attente</div></div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:10px">
+    <div style="background:#fff;border:1px solid #E4DCC6;border-radius:10px;padding:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <span style="font-size:13px;font-weight:800">Commandes par jour</span>
+        <span style="font-size:11px;color:#55555F">Exemple</span>
+      </div>
+      <div style="display:flex;align-items:flex-end;gap:6px;height:110px">
+        <div style="flex:1;height:40%;background:#FFE9A0;border-radius:4px"></div>
+        <div style="flex:1;height:55%;background:#FFE9A0;border-radius:4px"></div>
+        <div style="flex:1;height:35%;background:#FFE9A0;border-radius:4px"></div>
+        <div style="flex:1;height:70%;background:#FFD84D;border-radius:4px"></div>
+        <div style="flex:1;height:62%;background:#FFD84D;border-radius:4px"></div>
+        <div style="flex:1;height:85%;background:#FFB000;border-radius:4px"></div>
+        <div style="flex:1;height:100%;background:#0A0A0E;border-radius:4px"></div>
+      </div>
+    </div>
+    <div style="background:#FFD84D;border-radius:10px;padding:12px">
+      <div style="font-size:13px;font-weight:800">Recommandations</div>
+      <div style="font-size:12px;margin-top:6px;line-height:1.45">Exemple : beaucoup d'inscrites sans plat publié. Un rappel par e-mail après 48 h pourrait accélérer la première publication.</div>
+      <div style="font-size:12px;margin-top:6px;line-height:1.45">Exemple : les commandes de retrait dominent dans un quartier. Ajouter un point de retrait recommandé pourrait aider les cuisinières qui livrent peu.</div>
+      <button style="margin-top:8px;border:0;border-radius:8px;background:#0A0A0E;color:#FFD84D;font-size:11px;font-weight:700;padding:4px 8px">Voir toutes les recommandations</button>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px">
+    <div style="background:#fff;border:1px solid #E4DCC6;border-radius:10px;padding:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <span style="font-size:13px;font-weight:800">Cuisinières en vérification</span>
+        <span style="font-size:11px;color:#55555F">[N] au total</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1.2fr 1fr 0.8fr auto;gap:6px;font-size:12px;padding:5px 0;border-bottom:1px solid #EFE6CF;color:#55555F;font-weight:700"><span>Nom</span><span>Quartier</span><span>Charte</span><span></span></div>
+      <div style="display:grid;grid-template-columns:1.2fr 1fr 0.8fr auto;gap:6px;font-size:12px;padding:6px 0;border-bottom:1px solid #EFE6CF;align-items:center"><span>Exemple A</span><span>Paris 20e</span><span>Signée</span><button style="border:1px solid #0A0A0E;border-radius:6px;background:#fff;font-size:11px;padding:2px 6px">Valider</button></div>
+      <div style="display:grid;grid-template-columns:1.2fr 1fr 0.8fr auto;gap:6px;font-size:12px;padding:6px 0;border-bottom:1px solid #EFE6CF;align-items:center"><span>Exemple B</span><span>Paris 11e</span><span>Signée</span><button style="border:1px solid #0A0A0E;border-radius:6px;background:#fff;font-size:11px;padding:2px 6px">Valider</button></div>
+      <div style="display:grid;grid-template-columns:1.2fr 1fr 0.8fr auto;gap:6px;font-size:12px;padding:6px 0;border-bottom:1px solid #EFE6CF;align-items:center"><span>Exemple C</span><span>Montreuil</span><span>En attente</span><button style="border:1px solid #0A0A0E;border-radius:6px;background:#fff;font-size:11px;padding:2px 6px">Voir</button></div>
+      <button style="margin-top:8px;border:0;background:none;font-size:12px;font-weight:700;text-decoration:underline;padding:0">Tout voir</button>
+    </div>
+    <div style="background:#fff;border:1px solid #E4DCC6;border-radius:10px;padding:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <span style="font-size:13px;font-weight:800">Dernières inscriptions</span>
+        <span style="font-size:11px;color:#55555F">[N] au total</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1.2fr 1fr 0.8fr;gap:6px;font-size:12px;padding:5px 0;border-bottom:1px solid #EFE6CF;color:#55555F;font-weight:700"><span>Nom</span><span>Rôle</span><span>Statut</span></div>
+      <div style="display:grid;grid-template-columns:1.2fr 1fr 0.8fr;gap:6px;font-size:12px;padding:6px 0;border-bottom:1px solid #EFE6CF"><span>Exemple D</span><span>Client</span><span><span style="color:#16A34A">●</span> En ligne</span></div>
+      <div style="display:grid;grid-template-columns:1.2fr 1fr 0.8fr;gap:6px;font-size:12px;padding:6px 0;border-bottom:1px solid #EFE6CF"><span>Exemple E</span><span>Cuisinière</span><span>Vérif.</span></div>
+      <div style="display:grid;grid-template-columns:1.2fr 1fr 0.8fr;gap:6px;font-size:12px;padding:6px 0;border-bottom:1px solid #EFE6CF"><span>Exemple F</span><span>Client</span><span>Actif</span></div>
+      <div style="display:grid;grid-template-columns:1.2fr 1fr 0.8fr;gap:6px;font-size:12px;padding:6px 0;border-bottom:1px solid #EFE6CF"><span>Exemple G</span><span>Livreur</span><span>Actif</span></div>
+      <div style="display:grid;grid-template-columns:1.2fr 1fr 0.8fr;gap:6px;font-size:12px;padding:6px 0;border-bottom:1px solid #EFE6CF"><span>Exemple H</span><span>Client</span><span><span style="background:#FFD84D;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700">Onboarding raté</span></span></div>
+      <button style="margin-top:8px;border:0;background:none;font-size:12px;font-weight:700;text-decoration:underline;padding:0">Tout voir</button>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px">
+    <div style="background:#fff;border:1px solid #E4DCC6;border-radius:10px;padding:12px">
+      <div style="font-size:13px;font-weight:800;margin-bottom:6px">Inscriptions par jour</div>
+      <svg viewBox="0 0 400 110" width="100%" height="110" aria-label="Courbe des inscriptions par jour, exemple" role="img">
+        <polyline fill="none" stroke="#0A0A0E" stroke-width="2.5" points="0,80 57,70 114,74 171,50 228,56 285,34 342,40 400,18"/>
+        <polyline fill="#FFD84D" fill-opacity="0.35" stroke="none" points="0,80 57,70 114,74 171,50 228,56 285,34 342,40 400,18 400,110 0,110"/>
+      </svg>
+      <div style="font-size:11px;color:#55555F">Exemple : nouvelles inscriptions sur 7 jours</div>
+    </div>
+    <div style="background:#fff;border:1px solid #E4DCC6;border-radius:10px;padding:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <span style="font-size:13px;font-weight:800">Demandes de livreurs</span>
+        <span style="font-size:11px;color:#55555F">[N] en attente</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1.2fr 1fr auto;gap:6px;font-size:12px;padding:5px 0;border-bottom:1px solid #EFE6CF;color:#55555F;font-weight:700"><span>Nom</span><span>Zone</span><span></span></div>
+      <div style="display:grid;grid-template-columns:1.2fr 1fr auto;gap:6px;font-size:12px;padding:6px 0;border-bottom:1px solid #EFE6CF;align-items:center"><span>Exemple L</span><span>Paris 19e</span><button style="border:1px solid #0A0A0E;border-radius:6px;background:#fff;font-size:11px;padding:2px 6px">Valider</button></div>
+      <div style="display:grid;grid-template-columns:1.2fr 1fr auto;gap:6px;font-size:12px;padding:6px 0;border-bottom:1px solid #EFE6CF;align-items:center"><span>Exemple M</span><span>Vincennes</span><button style="border:1px solid #0A0A0E;border-radius:6px;background:#fff;font-size:11px;padding:2px 6px">Valider</button></div>
+      <button style="margin-top:8px;border:0;background:none;font-size:12px;font-weight:700;text-decoration:underline;padding:0">Tout voir</button>
+    </div>
+  </div>
+
+  <div style="background:#fff;border:1px solid #E4DCC6;border-radius:10px;padding:12px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+      <span style="font-size:13px;font-weight:800">Santé des prestataires de livraison</span>
+      <button style="border:1px solid #0A0A0E;border-radius:6px;background:#fff;font-size:11px;font-weight:600;padding:3px 8px">Lancer un test maintenant</button>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr auto;gap:6px;font-size:12px;padding:5px 0;border-bottom:1px solid #EFE6CF;color:#55555F;font-weight:700"><span>Prestataire</span><span>Dernier test</span><span>Temps de réponse</span><span>Statut</span><span></span></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr auto;gap:6px;font-size:12px;padding:6px 0;border-bottom:1px solid #EFE6CF;align-items:center"><span>Stuart (exemple)</span><span>[heure]</span><span>[ms]</span><span>Connecté</span><span></span></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr auto;gap:6px;font-size:12px;padding:6px 0;border-bottom:1px solid #EFE6CF;align-items:center"><span>Uber Direct (exemple)</span><span>[heure]</span><span>[ms]</span><span>Erreur d'authentification</span><span></span></div>
+    <div style="font-size:11px;color:#55555F;margin-top:6px">Exemple. Un test automatique envoie une requête de test à intervalle régulier et alerte en cas d'échec.</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

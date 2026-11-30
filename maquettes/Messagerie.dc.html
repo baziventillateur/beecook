@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Messagerie</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#0A0A0E}
+button{font-family:inherit}
+input{font-family:inherit}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap">
+</helmet>
+<div style="width:100%;max-width:390px;height:844px;box-sizing:border-box;background:#FFFBEF;display:flex;flex-direction:column;position:relative;overflow:hidden">
+  <div style="display:flex;align-items:center;gap:10px;padding:48px 16px 10px;border-bottom:1px solid #EFE6CF;background:#fff">
+    <button aria-label="Retour" style="border:0;background:none;font-size:18px;padding:0 4px">‹</button>
+    <div role="img" aria-label="Couscous poulet" style="width:34px;height:34px;border-radius:17px;overflow:hidden;background:#FFFBEF;flex-shrink:0;box-shadow:0 2px 6px rgba(10,10,14,.18)"><svg viewBox="0 0 100 100" width="100%" height="100%" aria-hidden="true" style="display:block"><defs><radialGradient id="cs1" cx="40%" cy="35%" r="65%"><stop offset="0" stop-color="#FFF6DC"/><stop offset="1" stop-color="#E2B75E"/></radialGradient></defs><ellipse cx="50" cy="58" rx="44" ry="22" fill="#FFFFFF"/><ellipse cx="50" cy="56" rx="37" ry="16" fill="#C9742E"/><path d="M20 54 Q50 24 80 54 Q50 64 20 54Z" fill="url(#cs1)"/><circle cx="38" cy="50" r="5" fill="#A65A22"/><circle cx="58" cy="47" r="5" fill="#8E4A1C"/><circle cx="72" cy="50" r="2.6" fill="#F2B84B"/><circle cx="28" cy="50" r="2.4" fill="#F2B84B"/></svg></div>
+    <div style="flex:1;min-width:0">
+      <div style="font-size:14px;font-weight:800">Fatima · Paris 20e</div>
+      <div style="font-size:11px;color:#55555F">Couscous poulet · commande de demain</div>
+    </div>
+  </div>
+  <div style="flex:1;display:flex;flex-direction:column;gap:8px;padding:12px 14px;overflow:hidden">
+    <div style="align-self:center;font-size:11px;color:#55555F;background:#EFE6CF;border-radius:999px;padding:3px 10px">Commande pour demain, 12h–14h</div>
+    <div style="align-self:flex-start;max-width:78%;background:#fff;border:1px solid #EFE6CF;border-radius:14px 14px 14px 4px;padding:8px 10px;font-size:13px">Bonjour, je peux avoir la version sans pois chiches ?</div>
+    <div style="align-self:flex-end;max-width:78%;background:#0A0A0E;color:#fff;border-radius:14px 14px 4px 14px;padding:8px 10px;font-size:13px">Oui, je la prépare à part. Tu viens la chercher ou tu te fais livrer ?</div>
+    <div style="align-self:flex-start;max-width:78%;background:#fff;border:1px solid #EFE6CF;border-radius:14px 14px 14px 4px;padding:8px 10px;font-size:13px">Je viens la chercher, merci !</div>
+    <div style="align-self:flex-end;max-width:78%;background:#FFD84D;border-radius:14px 14px 4px 14px;padding:8px 10px;font-size:13px">Parfait, rendez-vous à 12h30 à l'adresse du retrait.</div>
+    <div style="align-self:flex-end;font-size:10px;color:#55555F">Lu 12h02</div>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;padding:10px 12px 26px;background:#fff;border-top:1px solid #EFE6CF">
+    <input aria-label="Écrire un message" placeholder="Écrire un message…" style="flex:1;border:2px solid #0A0A0E;border-radius:999px;padding:8px 12px;font-size:13px;background:#fff">
+    <button style="border:0;border-radius:999px;background:#0A0A0E;color:#FFD84D;font-size:13px;font-weight:700;padding:8px 14px">Envoyer</button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
