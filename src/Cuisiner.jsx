@@ -1,0 +1,245 @@
+import { useEffect, useState } from 'react'
+import { supabase, photoUrl, euros, messageErreur } from './supabase.js'
+import { envoyerPhoto, supprimerPhoto } from './photos.js'
+import { PhotoPlat } from './Assiette.jsx'
+
+const CHARTE = [
+  'Je déclare les allergènes présents dans chaque plat, et je les indique sur la fiche.',
+  'Je cuisine dans une cuisine propre, et je me lave les mains avant chaque préparation.',
+  'Je garde les plats au froid ou au chaud selon leur type, et je respecte l’heure de préparation annoncée.',
+  'J’étiquette chaque contenant avec le nom du plat et la date de préparation.',
+]
+
+const DELAIS = [['1 hour', '1 h'], ['2 hours', '2 h'], ['3 hours', '3 h'], ['4 hours', '4 h'], ['6 hours', '6 h'], ['12 hours', '12 h']]
+
+function heures(intervalle) {
+  const h = parseInt(String(intervalle || '').split(':')[0], 10)
+  return Number.isFinite(h) ? `${h} h` : ''
+}
+
+export default function Cuisiner({ user, onProfilChange }) {
+  const [profil, setProfil] = useState(undefined)
+  const [erreur, setErreur] = useState('')
+
+  async function charger() {
+    const { data, error } = await supabase.from('cuisinieres').select('*').eq('user_id', user.id).maybeSingle()
+    if (error) setErreur(messageErreur(error))
+    setProfil(data || null)
+    onProfilChange?.(data || null)
+  }
+  useEffect(() => { charger() }, [user.id])
+
+  if (profil === undefined) return <p className="muted">Chargement…</p>
+  if (erreur) return <div className="bandeau alerte">{erreur}</div>
+  if (!profil) return <Inscription user={user} onFait={charger} />
+  return <Espace user={user} profil={profil} />
+}
+
+function Inscription({ user, onFait }) {
+  const [etape, setEtape] = useState(1)
+  const [nom, setNom] = useState('')
+  const [ville, setVille] = useState('')
+  const [coches, setCoches] = useState(CHARTE.map(() => false))
+  const [signature, setSignature] = useState('')
+  const [occupe, setOccupe] = useState(false)
+  const [erreur, setErreur] = useState('')
+
+  async function signer() {
+    setOccupe(true)
+    setErreur('')
+    const { error } = await supabase.from('cuisinieres').insert({
+      user_id: user.id,
+      nom: nom.trim(),
+      ville: ville.trim() || null,
+      charte_signee_at: new Date().toISOString(),
+    })
+    setOccupe(false)
+    if (error) return setErreur(messageErreur(error))
+    onFait()
+  }
+
+  return (
+    <>
+      <div className="etapes"><div className="fait" /><div className={etape === 2 ? 'fait' : ''} /></div>
+      {etape === 1 ? (
+        <>
+          <div>
+            <p className="muted">Étape 1 sur 2 · Ton profil</p>
+            <h1>Deviens cuisinière BeeCook</h1>
+          </div>
+          <label className="champ"><span>Prénom ou nom affiché</span><input value={nom} onChange={(e) => setNom(e.target.value)} placeholder="Fatima" /></label>
+          <label className="champ"><span>Ville ou arrondissement</span><input value={ville} onChange={(e) => setVille(e.target.value)} placeholder="Paris 20e" /></label>
+          <p className="muted">Ton adresse exacte n’est jamais affichée : elle n’est donnée qu’aux clients qui ont commandé.</p>
+          <button className="btn large" disabled={nom.trim().length < 2} onClick={() => setEtape(2)}>Continuer</button>
+        </>
+      ) : (
+        <>
+          <div>
+            <p className="muted">Étape 2 sur 2 · Charte d’hygiène</p>
+            <h1>Ta charte, avant de publier</h1>
+            <p className="muted">Lis chaque point, puis signe. La date de signature est enregistrée.</p>
+          </div>
+          <div className="charte" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {CHARTE.map((texte, i) => (
+              <label key={i}>
+                <input type="checkbox" checked={coches[i]} onChange={(e) => setCoches(coches.map((c, j) => (j === i ? e.target.checked : c)))} />
+                {texte}
+              </label>
+            ))}
+          </div>
+          <label className="champ"><span>Nom et prénom (signature)</span><input value={signature} onChange={(e) => setSignature(e.target.value)} /></label>
+          {erreur && <div className="bandeau alerte">{erreur}</div>}
+          <div className="ligne">
+            <button className="btn clair" onClick={() => setEtape(1)}>Retour</button>
+            <button className="btn" style={{ flex: 2 }} disabled={occupe || !coches.every(Boolean) || signature.trim().length < 3} onClick={signer}>
+              {occupe ? 'Envoi…' : 'Signer et envoyer'}
+            </button>
+          </div>
+        </>
+      )}
+    </>
+  )
+}
+
+function Espace({ user, profil }) {
+  const [plats, setPlats] = useState(null)
+  const [ajout, setAjout] = useState(false)
+  const [erreur, setErreur] = useState('')
+  const valide = profil.statut === 'valide'
+
+  async function charger() {
+    const { data, error } = await supabase.from('plats').select('*').eq('cuisiniere_id', user.id).order('created_at', { ascending: false })
+    if (error) setErreur(messageErreur(error))
+    setPlats(data || [])
+  }
+  useEffect(() => { charger() }, [])
+
+  async function basculer(p) {
+    setErreur('')
+    const { error } = await supabase.from('plats').update({ actif: !p.actif }).eq('id', p.id)
+    if (error) return setErreur(messageErreur(error))
+    charger()
+  }
+
+  async function supprimer(p) {
+    if (!window.confirm(`Supprimer « ${p.nom} » ?`)) return
+    const { error } = await supabase.from('plats').delete().eq('id', p.id)
+    if (error) return setErreur(messageErreur(error))
+    await supprimerPhoto(p.photo_path)
+    charger()
+  }
+
+  if (ajout) return <FormPlat user={user} onFin={() => { setAjout(false); charger() }} />
+
+  return (
+    <>
+      <div>
+        <p className="muted">Bonjour {profil.nom}</p>
+        <h1>Mes plats</h1>
+      </div>
+      {profil.statut === 'en_verification' && (
+        <div className="bandeau info">
+          <b>Profil en cours de vérification.</b> Tu peux déjà préparer tes fiches de plats ; tu pourras les publier dès que BeeCook t’aura validée.
+        </div>
+      )}
+      {profil.statut === 'suspendu' && <div className="bandeau alerte">Ton profil est suspendu. Contacte l’équipe BeeCook.</div>}
+      {erreur && <div className="bandeau alerte">{erreur}</div>}
+      <button className="btn large" onClick={() => setAjout(true)}>+ Ajouter un plat</button>
+      {plats === null && <p className="muted">Chargement…</p>}
+      {plats?.length === 0 && <p className="muted">Aucun plat pour l’instant. Commence par ton plat signature !</p>}
+      {plats?.map((p) => (
+        <div key={p.id} className="carte plat">
+          <div className="vignette"><PhotoPlat url={photoUrl(p.photo_path, true)} nom={p.nom} /></div>
+          <div className="infos">
+            <div className="titre">{p.nom}</div>
+            <div className="sous">{euros(p.prix_cents)} · préparation {heures(p.delai_preparation)}</div>
+            <div>{p.actif ? <span className="badge vert">Publié</span> : <span className="badge gris">Brouillon</span>}</div>
+            <div className="bas">
+              <button className="btn petit" disabled={!valide && !p.actif} onClick={() => basculer(p)}>{p.actif ? 'Retirer' : 'Publier'}</button>
+              <button className="lien" onClick={() => supprimer(p)}>Supprimer</button>
+            </div>
+          </div>
+        </div>
+      ))}
+    </>
+  )
+}
+
+function FormPlat({ user, onFin }) {
+  const [photo, setPhoto] = useState(null)
+  const [apercu, setApercu] = useState(null)
+  const [nom, setNom] = useState('')
+  const [ingredients, setIngredients] = useState('')
+  const [allergenes, setAllergenes] = useState('')
+  const [prix, setPrix] = useState('')
+  const [delai, setDelai] = useState('2 hours')
+  const [description, setDescription] = useState('')
+  const [occupe, setOccupe] = useState(false)
+  const [erreur, setErreur] = useState('')
+
+  const prixCents = Math.round(parseFloat(String(prix).replace(',', '.')) * 100)
+  const pret = nom.trim().length >= 2 && prixCents > 0
+
+  function choisir(e) {
+    const f = e.target.files?.[0]
+    if (!f) return
+    setPhoto(f)
+    setApercu(URL.createObjectURL(f))
+  }
+
+  async function enregistrer() {
+    setOccupe(true)
+    setErreur('')
+    try {
+      const photo_path = photo ? await envoyerPhoto(photo, user.id) : null
+      const { error } = await supabase.from('plats').insert({
+        cuisiniere_id: user.id,
+        nom: nom.trim(),
+        ingredients: ingredients.trim() || null,
+        allergenes: allergenes.trim() || null,
+        description: description.trim() || null,
+        prix_cents: prixCents,
+        delai_preparation: delai,
+        photo_path,
+        actif: false,
+      })
+      if (error) throw error
+      onFin()
+    } catch (e) {
+      setErreur(messageErreur(e))
+      setOccupe(false)
+    }
+  }
+
+  return (
+    <>
+      <button className="lien" style={{ alignSelf: 'flex-start' }} onClick={onFin}>‹ Retour</button>
+      <h1>Décris ton plat</h1>
+      <label className="carte" style={{ display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer', borderStyle: 'dashed', borderColor: 'var(--noir)' }}>
+        <div className="plat"><div className="vignette" style={{ width: 64, height: 64 }}>
+          {apercu ? <img src={apercu} alt="Aperçu" /> : <div style={{ width: '100%', height: '100%', background: 'var(--miel)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, fontWeight: 800 }}>+</div>}
+        </div></div>
+        <div>
+          <b>{apercu ? 'Changer la photo' : 'Ajoute une photo'}</b>
+          <div className="muted">Lumière du jour, plat au centre. Elle sera allégée automatiquement.</div>
+        </div>
+        <input type="file" accept="image/*" onChange={choisir} style={{ display: 'none' }} />
+      </label>
+      <label className="champ"><span>Nom du plat</span><input value={nom} onChange={(e) => setNom(e.target.value)} placeholder="Couscous poulet" /></label>
+      <label className="champ"><span>Ingrédients</span><textarea value={ingredients} onChange={(e) => setIngredients(e.target.value)} placeholder="Semoule, poulet, carottes, pois chiches…" /></label>
+      <div className="ligne">
+        <label className="champ"><span>Allergènes</span><input value={allergenes} onChange={(e) => setAllergenes(e.target.value)} placeholder="Gluten" /></label>
+        <label className="champ"><span>Prix par portion (€)</span><input inputMode="decimal" value={prix} onChange={(e) => setPrix(e.target.value)} placeholder="9" /></label>
+      </div>
+      <label className="champ">
+        <span>Temps de préparation avant le service</span>
+        <select value={delai} onChange={(e) => setDelai(e.target.value)}>
+          {DELAIS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+        </select>
+      </label>
+      <label className="champ"><span>Petit mot (facultatif)</span><textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="La recette de ma mère, servie avec sa sauce." /></label>
+      {erreur && <div className="bandeau alerte">{erreur}</div>}
+      <button className="btn large" disabled={!pret || occupe} onClick={enregistrer}>{occupe ? 'Enregistrement…' : 'Enregistrer le plat'}</button>
+    </>
+  )
+}

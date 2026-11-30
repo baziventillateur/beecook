@@ -1,0 +1,115 @@
+import { useEffect, useState } from 'react'
+import { supabase, dateFr, messageErreur } from './supabase.js'
+
+// Listes courtes par défaut, puis « Tout voir ».
+function Liste({ titre, elements, nb = 5, rendu, vide }) {
+  const [tout, setTout] = useState(false)
+  const visibles = tout ? elements : elements.slice(0, nb)
+  return (
+    <div className="carte">
+      <h2 style={{ marginTop: 0 }}>{titre} <span className="muted">({elements.length})</span></h2>
+      {elements.length === 0 && <p className="muted">{vide}</p>}
+      <div className="liste">{visibles.map(rendu)}</div>
+      {elements.length > nb && (
+        <button className="lien" style={{ marginTop: 6 }} onClick={() => setTout(!tout)}>
+          {tout ? 'Réduire' : `Tout voir (${elements.length})`}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function Kpi({ nom, valeur, sombre, aide }) {
+  return (
+    <div className={`kpi ${sombre ? 'sombre' : ''}`} title={aide}>
+      <div className="valeur">{valeur ?? '–'}</div>
+      <div className="nom">{nom}{aide ? ' ⓘ' : ''}</div>
+    </div>
+  )
+}
+
+export default function Admin() {
+  const [vue, setVue] = useState(null)
+  const [erreur, setErreur] = useState('')
+
+  async function charger() {
+    const { data, error } = await supabase.rpc('admin_overview')
+    if (error) return setErreur(messageErreur(error))
+    setErreur('')
+    setVue(data)
+  }
+  useEffect(() => { charger() }, [])
+
+  async function statut(userId, s) {
+    const { error } = await supabase.rpc('admin_set_statut', { p_user: userId, p_statut: s })
+    if (error) return setErreur(messageErreur(error))
+    charger()
+  }
+
+  return (
+    <>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+        <h1>Administration</h1>
+        <button className="btn clair petit" onClick={charger}>Actualiser</button>
+      </div>
+      {erreur && <div className="bandeau alerte">{erreur}</div>}
+      {!vue && !erreur && <p className="muted">Chargement…</p>}
+      {vue && (
+        <>
+          <div className="kpis">
+            <Kpi nom="Inscrits" valeur={vue.inscrits} aide="Comptes qui ont ouvert BeeCook au moins une fois (les comptes covoitgo seuls ne comptent pas)." />
+            <Kpi nom="En ligne" valeur={vue.en_ligne} sombre aide="Actifs dans les 5 dernières minutes." />
+            <Kpi nom="À valider" valeur={vue.cuisinieres_a_valider} aide="Cuisinières qui ont signé la charte et attendent ta validation." />
+            <Kpi nom="Cuisinières" valeur={vue.cuisinieres_validees} aide="Cuisinières validées." />
+            <Kpi nom="Plats publiés" valeur={vue.plats_actifs} />
+            <Kpi nom="Commandes" valeur={vue.commandes} aide={`Retrait : ${vue.commandes_retrait} · Livraison : ${vue.commandes_livraison}`} />
+          </div>
+
+          <Liste
+            titre="Cuisinières à valider"
+            elements={vue.a_valider}
+            nb={8}
+            vide="Personne en attente."
+            rendu={(c) => (
+              <div key={c.user_id} className="rang">
+                <div style={{ minWidth: 0 }}>
+                  <b>{c.nom}</b>{c.ville ? ` · ${c.ville}` : ''}
+                  <div className="muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.email} · charte {dateFr(c.charte_signee_at)}</div>
+                </div>
+                <div style={{ display: 'flex', gap: 4 }}>
+                  <button className="btn petit" onClick={() => statut(c.user_id, 'valide')}>Valider</button>
+                  <button className="btn clair petit" onClick={() => statut(c.user_id, 'suspendu')}>Refuser</button>
+                </div>
+              </div>
+            )}
+          />
+
+          <Liste
+            titre="Derniers inscrits"
+            elements={vue.derniers_inscrits}
+            vide="Aucun inscrit pour l’instant."
+            rendu={(u) => {
+              const rate = !u.cuisiniere && !u.a_commande
+                && new Date(u.last_seen_at) - new Date(u.created_at) < 10 * 60 * 1000
+                && Date.now() - new Date(u.created_at) > 24 * 3600 * 1000
+              return (
+                <div key={u.user_id} className="rang">
+                  <div style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {u.email}
+                    <div className="muted">inscrit {dateFr(u.created_at)}</div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                    {u.en_ligne && <span className="badge vert"><span className="point-vert">●</span> En ligne</span>}
+                    {u.cuisiniere && <span className="badge">Cuisinière</span>}
+                    {u.a_commande && <span className="badge gris">A commandé</span>}
+                    {rate && <span className="badge rouge">Onboarding raté</span>}
+                  </div>
+                </div>
+              )
+            }}
+          />
+        </>
+      )}
+    </>
+  )
+}

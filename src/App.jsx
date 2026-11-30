@@ -1,46 +1,120 @@
-import { useState } from 'react'
-import { supabase } from './supabase.js'
+import { useEffect, useState } from 'react'
+import { supabase, configManquante, schemaNonExpose } from './supabase.js'
+import Auth from './Auth.jsx'
+import Decouvrir from './Decouvrir.jsx'
+import Commander from './Commander.jsx'
+import Commandes from './Commandes.jsx'
+import Cuisiner from './Cuisiner.jsx'
+import Admin from './Admin.jsx'
 
+/* global __VERSION__ */
+
+const ICONES = {
+  decouvrir: <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
+  commandes: <path d="M6 3h12l1 18H5zM9 7a3 3 0 0 0 6 0" />,
+  cuisiner: <path d="M6 14a4 4 0 1 1 2-7.5A4 4 0 0 1 16 6.5 4 4 0 1 1 18 14v6H6zM6 17h12" />,
+  admin: <path d="M4 20V10M10 20V4M16 20v-8M22 20H2" />,
+}
+
+function Icone({ nom }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {ICONES[nom]}
+    </svg>
+  )
+}
 
 export default function App() {
-  const [screen, setScreen] = useState('connexion')
-  const [email, setEmail] = useState('')
-  const [message, setMessage] = useState('')
+  const [session, setSession] = useState(undefined)
 
-  async function envoyerLien(e) {
-    e.preventDefault()
-    if (!supabase) {
-      setMessage('Supabase n’est pas configuré (fichier .env manquant).')
-      return
-    }
-    const { error } = await supabase.auth.signInWithOtp({ email })
-    setMessage(error ? error.message : 'Lien envoyé. Vérifie ta boîte mail.')
-  }
+  useEffect(() => {
+    if (configManquante) return
+    supabase.auth.getSession().then(({ data }) => setSession(data.session))
+    const { data } = supabase.auth.onAuthStateChange((_evt, s) => setSession(s))
+    return () => data.subscription.unsubscribe()
+  }, [])
 
-  if (screen === 'accueil') {
+  if (configManquante) {
     return (
-      <main className="screen">
-        <h1 className="title">Mange maison, ce soir ou demain.</h1>
-        <p className="muted">Écran d’accueil client : à construire.</p>
-        <button className="btn" onClick={() => setScreen('connexion')}>Retour</button>
+      <main className="ecran-centre">
+        <h1>Configuration manquante</h1>
+        <p className="muted">Copie le fichier .env.example en .env, puis relance « npm run dev ».</p>
       </main>
     )
   }
+  if (session === undefined) return <main className="ecran-centre"><p className="muted">Chargement…</p></main>
+  if (!session) return <Auth />
+  return <Espace user={session.user} />
+}
+
+function Espace({ user }) {
+  const [onglet, setOnglet] = useState('decouvrir')
+  const [plat, setPlat] = useState(null)
+  const [admin, setAdmin] = useState(false)
+  const [estCuisiniere, setEstCuisiniere] = useState(false)
+  const [schemaFerme, setSchemaFerme] = useState(false)
+  const [confirmation, setConfirmation] = useState(false)
+
+  useEffect(() => {
+    const signaler = () => supabase.rpc('touch').then(({ error }) => setSchemaFerme(schemaNonExpose(error)))
+    signaler()
+    supabase.rpc('is_admin').then(({ data }) => setAdmin(data === true))
+    supabase.from('cuisinieres').select('user_id').eq('user_id', user.id).maybeSingle().then(({ data }) => setEstCuisiniere(!!data))
+    const minuteur = setInterval(signaler, 2 * 60 * 1000)
+    return () => clearInterval(minuteur)
+  }, [user.id])
+
+  function aller(o) {
+    setPlat(null)
+    setConfirmation(false)
+    setOnglet(o)
+    window.scrollTo(0, 0)
+  }
+
+  const onglets = [['decouvrir', 'Découvrir'], ['commandes', 'Commandes'], ['cuisiner', 'Cuisiner']]
+  if (admin) onglets.push(['admin', 'Admin'])
 
   return (
-    <main className="screen">
-      <img src="./logo.png" alt="BeeCook" style={{ height: 36, alignSelf: 'flex-start' }} onError={(e) => (e.currentTarget.style.display = 'none')} />
-      <h1 className="title" style={{ marginTop: 28 }}>Connecte-toi</h1>
-      <p className="muted">On t’envoie un lien par e-mail. Pas de mot de passe à retenir.</p>
-      <form onSubmit={envoyerLien} style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14 }}>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span style={{ fontSize: 12, fontWeight: 700 }}>Adresse e-mail</span>
-          <input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-        </label>
-        <button className="btn" type="submit">Recevoir le lien</button>
-      </form>
-      {message && <p className="muted">{message}</p>}
-      <button className="btn" style={{ background: '#fff', color: '#0a0a0e', border: '2px solid #0a0a0e' }} onClick={() => setScreen('accueil')}>Voir l’accueil (aperçu)</button>
-    </main>
+    <div className="appli">
+      <header className="entete">
+        <div className="marque">
+          <img src="./logo.png" alt="" />
+          <span>BeeCook</span>
+          <span className="version">v{__VERSION__}</span>
+        </div>
+        <button className="btn clair petit" onClick={() => supabase.auth.signOut()}>Déconnexion</button>
+      </header>
+
+      <main className="contenu">
+        {schemaFerme && (
+          <div className="bandeau alerte">
+            <b>Réglage Supabase à faire :</b> ajoute le schéma « beecook » aux schémas exposés de l’API (projet covoitgo), sinon l’appli ne peut pas lire ses données.
+          </div>
+        )}
+        {confirmation && (
+          <div className="bandeau info">
+            <b>Commande enregistrée.</b> Tu la retrouves dans l’onglet Commandes.
+          </div>
+        )}
+        {onglet === 'decouvrir' && !plat && <Decouvrir onCommander={(p) => { setPlat(p); setConfirmation(false); window.scrollTo(0, 0) }} />}
+        {onglet === 'decouvrir' && plat && (
+          <Commander plat={plat} user={user} onRetour={() => setPlat(null)} onFait={() => { setPlat(null); setConfirmation(true); setOnglet('commandes') }} />
+        )}
+        {onglet === 'commandes' && <Commandes user={user} estCuisiniere={estCuisiniere} />}
+        {onglet === 'cuisiner' && <Cuisiner user={user} onProfilChange={(p) => setEstCuisiniere(!!p)} />}
+        {onglet === 'admin' && admin && <Admin />}
+      </main>
+
+      <nav className="nav">
+        <div className="rangee">
+          {onglets.map(([cle, texte]) => (
+            <button key={cle} className={onglet === cle ? 'actif' : ''} onClick={() => aller(cle)}>
+              <Icone nom={cle} />
+              {texte}
+            </button>
+          ))}
+        </div>
+      </nav>
+    </div>
   )
 }
