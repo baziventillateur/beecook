@@ -12,7 +12,7 @@ export default function Decouvrir({ onCommander }) {
   useEffect(() => {
     supabase
       .from('plats')
-      .select('id, nom, description, ingredients, allergenes, prix_cents, delai_preparation, photo_path, cuisiniere_id, cuisinieres(nom, ville)')
+      .select('id, nom, description, ingredients, allergenes, prix_cents, delai_preparation, photo_path, portions_max_jour, heure_limite, cuisiniere_id, cuisinieres(nom, ville)')
       .eq('actif', true)
       .order('created_at', { ascending: false })
       .then(({ data, error }) => {

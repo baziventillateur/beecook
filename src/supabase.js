@@ -33,6 +33,24 @@ export function demain() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(d)
 }
 
+// Ajoute n jours à une date AAAA-MM-JJ.
+export function plusJours(iso, n) {
+  const d = new Date(iso + 'T12:00:00Z')
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}
+
+// Premier jour où l'on peut encore commander, selon l'heure limite de la veille (« 20:00:00 »).
+export function premierJourPossible(heureLimite = '20:00') {
+  const maintenant = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date())
+  return maintenant >= String(heureLimite).slice(0, 5) ? plusJours(demain(), 1) : demain()
+}
+
+export function heureCourte(heure) {
+  const [h, m] = String(heure || '').split(':')
+  return m && m !== '00' ? `${Number(h)}h${m}` : `${Number(h)}h`
+}
+
 export function dateFr(iso) {
   if (!iso) return ''
   const d = iso.length === 10 ? new Date(iso + 'T12:00:00') : new Date(iso)

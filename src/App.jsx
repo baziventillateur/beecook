@@ -120,7 +120,7 @@ function Espace({ user }) {
         )}
         {confirmation && (
           <div className="bandeau info">
-            <b>Commande enregistrée.</b> Tu la retrouves dans l’onglet Commandes.
+            <b>Commande enregistrée.</b> Touche 💬 pour convenir de l’adresse et de l’heure de retrait avec la cuisinière.
           </div>
         )}
         {onglet === 'decouvrir' && !plat && <Decouvrir onCommander={(p) => { setPlat(p); setConfirmation(false); window.scrollTo(0, 0) }} />}

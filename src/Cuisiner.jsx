@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { supabase, photoUrl, euros, messageErreur } from './supabase.js'
+import { supabase, photoUrl, euros, messageErreur, heureCourte } from './supabase.js'
 import { envoyerPhoto, supprimerPhoto } from './photos.js'
 import { PhotoPlat } from './Assiette.jsx'
 import ActiverNotifs from './ActiverNotifs.jsx'
@@ -12,6 +12,13 @@ const CHARTE = [
 ]
 
 const DELAIS = [['1 hour', '1 h'], ['2 hours', '2 h'], ['3 hours', '3 h'], ['4 hours', '4 h'], ['6 hours', '6 h'], ['12 hours', '12 h']]
+const LIMITES = ['12:00', '16:00', '18:00', '20:00', '22:00']
+
+// « 02:00:00 » (format de la base) → « 2 hours » (valeur du formulaire).
+function versDelai(intervalle) {
+  const h = parseInt(String(intervalle || '2').split(':')[0], 10) || 2
+  return h === 1 ? '1 hour' : `${h} hours`
+}
 
 function heures(intervalle) {
   const h = parseInt(String(intervalle || '').split(':')[0], 10)
@@ -105,6 +112,7 @@ function Inscription({ user, onFait }) {
 function Espace({ user, profil }) {
   const [plats, setPlats] = useState(null)
   const [ajout, setAjout] = useState(false)
+  const [edition, setEdition] = useState(null)
   const [erreur, setErreur] = useState('')
   const valide = profil.statut === 'valide'
 
@@ -130,7 +138,9 @@ function Espace({ user, profil }) {
     charger()
   }
 
-  if (ajout) return <FormPlat user={user} onFin={() => { setAjout(false); charger() }} />
+  if (ajout || edition) {
+    return <FormPlat user={user} plat={edition} onFin={() => { setAjout(false); setEdition(null); charger() }} />
+  }
 
   return (
     <>
@@ -155,10 +165,16 @@ function Espace({ user, profil }) {
           <div className="infos">
             <div className="titre">{p.nom}</div>
             <div className="sous">{euros(p.prix_cents)} · préparation {heures(p.delai_preparation)}</div>
+            <div className="muted">
+              {p.portions_max_jour ? `${p.portions_max_jour} portions/jour` : 'Sans limite de portions'} · commandes jusqu’à {heureCourte(p.heure_limite)} la veille
+            </div>
             <div>{p.actif ? <span className="badge vert">Publié</span> : <span className="badge gris">Brouillon</span>}</div>
             <div className="bas">
               <button className="btn petit" disabled={!valide && !p.actif} onClick={() => basculer(p)}>{p.actif ? 'Retirer' : 'Publier'}</button>
-              <button className="lien" onClick={() => supprimer(p)}>Supprimer</button>
+              <span style={{ display: 'flex', gap: 10 }}>
+                <button className="lien" onClick={() => setEdition(p)}>Modifier</button>
+                <button className="lien" onClick={() => supprimer(p)}>Supprimer</button>
+              </span>
             </div>
           </div>
         </div>
@@ -167,20 +183,24 @@ function Espace({ user, profil }) {
   )
 }
 
-function FormPlat({ user, onFin }) {
+function FormPlat({ user, plat, onFin }) {
   const [photo, setPhoto] = useState(null)
-  const [apercu, setApercu] = useState(null)
-  const [nom, setNom] = useState('')
-  const [ingredients, setIngredients] = useState('')
-  const [allergenes, setAllergenes] = useState('')
-  const [prix, setPrix] = useState('')
-  const [delai, setDelai] = useState('2 hours')
-  const [description, setDescription] = useState('')
+  const [apercu, setApercu] = useState(plat?.photo_path ? photoUrl(plat.photo_path, true) : null)
+  const [nom, setNom] = useState(plat?.nom || '')
+  const [ingredients, setIngredients] = useState(plat?.ingredients || '')
+  const [allergenes, setAllergenes] = useState(plat?.allergenes || '')
+  const [prix, setPrix] = useState(plat ? String(plat.prix_cents / 100).replace('.', ',') : '')
+  const [delai, setDelai] = useState(plat ? versDelai(plat.delai_preparation) : '2 hours')
+  const [portions, setPortions] = useState(plat?.portions_max_jour ? String(plat.portions_max_jour) : '')
+  const [limite, setLimite] = useState(plat?.heure_limite ? String(plat.heure_limite).slice(0, 5) : '20:00')
+  const [description, setDescription] = useState(plat?.description || '')
   const [occupe, setOccupe] = useState(false)
   const [erreur, setErreur] = useState('')
 
   const prixCents = Math.round(parseFloat(String(prix).replace(',', '.')) * 100)
-  const pret = nom.trim().length >= 2 && prixCents > 0
+  const portionsNb = portions.trim() ? parseInt(portions, 10) : null
+  const portionsOk = portionsNb === null || (portionsNb >= 1 && portionsNb <= 200)
+  const pret = nom.trim().length >= 2 && prixCents > 0 && portionsOk
 
   function choisir(e) {
     const f = e.target.files?.[0]
@@ -193,19 +213,23 @@ function FormPlat({ user, onFin }) {
     setOccupe(true)
     setErreur('')
     try {
-      const photo_path = photo ? await envoyerPhoto(photo, user.id) : null
-      const { error } = await supabase.from('plats').insert({
-        cuisiniere_id: user.id,
+      const champs = {
         nom: nom.trim(),
         ingredients: ingredients.trim() || null,
         allergenes: allergenes.trim() || null,
         description: description.trim() || null,
         prix_cents: prixCents,
         delai_preparation: delai,
-        photo_path,
-        actif: false,
-      })
+        portions_max_jour: portionsNb,
+        heure_limite: limite,
+      }
+      if (photo) champs.photo_path = await envoyerPhoto(photo, user.id)
+      const { error } = plat
+        ? await supabase.from('plats').update(champs).eq('id', plat.id)
+        : await supabase.from('plats').insert({ ...champs, cuisiniere_id: user.id, actif: false })
       if (error) throw error
+      // Nouvelle photo : l'ancienne est supprimée pour ne pas encombrer le stockage.
+      if (photo && plat?.photo_path) await supprimerPhoto(plat.photo_path)
       onFin()
     } catch (e) {
       setErreur(messageErreur(e))
@@ -216,7 +240,7 @@ function FormPlat({ user, onFin }) {
   return (
     <>
       <button className="lien" style={{ alignSelf: 'flex-start' }} onClick={onFin}>‹ Retour</button>
-      <h1>Décris ton plat</h1>
+      <h1>{plat ? 'Modifier le plat' : 'Décris ton plat'}</h1>
       <label className="carte" style={{ display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer', borderStyle: 'dashed', borderColor: 'var(--noir)' }}>
         <div className="plat"><div className="vignette" style={{ width: 64, height: 64 }}>
           {apercu ? <img src={apercu} alt="Aperçu" /> : <div style={{ width: '100%', height: '100%', background: 'var(--miel)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, fontWeight: 800 }}>+</div>}
@@ -233,12 +257,25 @@ function FormPlat({ user, onFin }) {
         <label className="champ"><span>Allergènes</span><input value={allergenes} onChange={(e) => setAllergenes(e.target.value)} placeholder="Gluten" /></label>
         <label className="champ"><span>Prix par portion (€)</span><input inputMode="decimal" value={prix} onChange={(e) => setPrix(e.target.value)} placeholder="9" /></label>
       </div>
+      <div className="ligne">
+        <label className="champ">
+          <span>Préparation</span>
+          <select value={delai} onChange={(e) => setDelai(e.target.value)}>
+            {DELAIS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+          </select>
+        </label>
+        <label className="champ">
+          <span>Portions max / jour</span>
+          <input inputMode="numeric" value={portions} onChange={(e) => setPortions(e.target.value.replace(/\D/g, ''))} placeholder="Sans limite" />
+        </label>
+      </div>
       <label className="champ">
-        <span>Temps de préparation avant le service</span>
-        <select value={delai} onChange={(e) => setDelai(e.target.value)}>
-          {DELAIS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+        <span>Commandes acceptées jusqu’à (la veille)</span>
+        <select value={limite} onChange={(e) => setLimite(e.target.value)}>
+          {LIMITES.map((h) => <option key={h} value={h}>{heureCourte(h)} la veille</option>)}
         </select>
       </label>
+      <p className="muted">Anti-gaspillage : tu cuisines seulement ce qui a été commandé, dans la limite de portions que tu fixes.</p>
       <label className="champ"><span>Petit mot (facultatif)</span><textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="La recette de ma mère, servie avec sa sauce." /></label>
       {erreur && <div className="bandeau alerte">{erreur}</div>}
       <button className="btn large" disabled={!pret || occupe} onClick={enregistrer}>{occupe ? 'Enregistrement…' : 'Enregistrer le plat'}</button>

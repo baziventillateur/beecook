@@ -13,7 +13,11 @@ export default function Auth() {
     e.preventDefault()
     setOccupe(true)
     setMessage('')
-    const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } })
+    // L'adresse de retour BeeCook sert au modèle d'e-mail commun pour afficher « BeeCook » au lieu de « CovoitGo ».
+    const { error } = await supabase.auth.signInWithOtp({
+      email: email.trim(),
+      options: { shouldCreateUser: true, emailRedirectTo: 'https://baziventillateur.github.io/beecook/' },
+    })
     setOccupe(false)
     if (error) return setMessage(error.message)
     setEtape('code')
