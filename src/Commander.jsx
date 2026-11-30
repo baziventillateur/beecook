@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react'
-import { supabase, photoUrl, euros, dateFr, messageErreur, premierJourPossible, heureCourte, chargerConfig, paiement } from './supabase.js'
+import { supabase, photoUrl, euros, dateFr, messageErreur, premierJourPossible, heureCourte, chargerConfig, paiement, livraison, CRENEAUX } from './supabase.js'
 import { PhotoPlat } from './Assiette.jsx'
 import { DerniersAvis } from './Avis.jsx'
+
+const VIDE = { prenom: '', telephone: '', adresse: '', code_postal: '', ville: '', complement: '' }
+
+// L'adresse de livraison reste sur le téléphone du client pour la prochaine fois.
+function adresseMemorisee() {
+  try { return { ...VIDE, ...JSON.parse(localStorage.getItem('beecook-adresse') || '{}') } } catch { return { ...VIDE } }
+}
 
 export default function Commander({ plat, user, onRetour, onFait }) {
   const premier = premierJourPossible(plat.heure_limite)
@@ -11,7 +18,10 @@ export default function Commander({ plat, user, onRetour, onFait }) {
   const [restantes, setRestantes] = useState(null)
   const [occupe, setOccupe] = useState(false)
   const [erreur, setErreur] = useState('')
-  const [config, setConfig] = useState({ paiement_actif: false, frais_service_cents: 0 })
+  const [config, setConfig] = useState({ paiement_actif: false, frais_service_cents: 0, livraison_actif: false })
+  const [adr, setAdr] = useState(adresseMemorisee)
+  const [heure, setHeure] = useState('12:30')
+  const [devis, setDevis] = useState(null)
 
   useEffect(() => { chargerConfig().then(setConfig) }, [])
 
@@ -24,13 +34,31 @@ export default function Commander({ plat, user, onRetour, onFait }) {
     })
   }, [date, plat.id, plat.portions_max_jour])
 
+  const livrable = config.livraison_actif && plat.cuisinieres?.livraison_acceptee
+  const cleDevis = JSON.stringify([date, heure, adr])
+  const devisOk = devis && devis.cle === cleDevis
+  const fraisLivraison = mode === 'livraison' && devisOk ? devis.prix_cents : 0
   const maxQ = restantes === null ? 10 : Math.min(10, restantes)
   const complet = restantes === 0
+  const total = plat.prix_cents * quantite + (config.paiement_actif ? config.frais_service_cents : 0) + fraisLivraison
+  const adresseComplete = adr.prenom.trim() && adr.telephone.trim().length >= 10 && adr.adresse.trim().length >= 3 && /^\d{5}$/.test(adr.code_postal.trim()) && adr.ville.trim()
+
+  const champ = (cle) => (e) => setAdr({ ...adr, [cle]: e.target.value })
+
+  async function calculer() {
+    setOccupe(true)
+    setErreur('')
+    const r = await livraison('devis', { plat_id: plat.id, date, heure, ...adr })
+    setOccupe(false)
+    if (!r?.ok) return setErreur(r?.message || 'Impossible de calculer la livraison.')
+    try { localStorage.setItem('beecook-adresse', JSON.stringify(adr)) } catch { /* stockage indisponible */ }
+    setDevis({ ...r, cle: cleDevis })
+  }
 
   async function confirmer() {
     setOccupe(true)
     setErreur('')
-    // Le prix, la réduction, la cuisinière, l'heure limite et les portions sont calculés par la base.
+    // Le prix, la livraison, la réduction, l'heure limite et les portions sont calculés par la base.
     const { data, error } = await supabase.from('commandes').insert({
       plat_id: plat.id,
       cuisiniere_id: plat.cuisiniere_id,
@@ -39,14 +67,16 @@ export default function Commander({ plat, user, onRetour, onFait }) {
       mode,
       quantite,
       total_cents: 0,
+      devis_id: mode === 'livraison' ? devis.devis_id : null,
     }).select('id').single()
     if (error) {
       setOccupe(false)
+      if (/expiré/.test(error.message || '')) setDevis(null)
       return setErreur(messageErreur(error))
     }
     if (!config.paiement_actif) {
       setOccupe(false)
-      return onFait()
+      return onFait(mode)
     }
     // Paiement par carte sur la page sécurisée de Stripe.
     const r = await paiement('payer', { commande_id: data.id })
@@ -94,16 +124,50 @@ export default function Commander({ plat, user, onRetour, onFait }) {
         <input type="radio" name="mode" checked={mode === 'retrait'} onChange={() => setMode('retrait')} />
         <div>
           <b>Retrait chez la cuisinière · sans frais</b>
-          <div className="muted" style={{ color: 'inherit' }}>Vous convenez de l’adresse et de l’heure par message.</div>
+          <div className="muted" style={{ color: 'inherit' }}>L’adresse s’affiche dans tes commandes une fois payé.</div>
         </div>
       </label>
-      <label className="choix off">
-        <input type="radio" name="mode" disabled />
-        <div>
-          <b>Livraison</b> <span className="badge gris">Bientôt</span>
-          <div className="muted">La livraison par coursier arrive prochainement.</div>
+      {livrable ? (
+        <label className={`choix ${mode === 'livraison' ? 'actif' : ''}`}>
+          <input type="radio" name="mode" checked={mode === 'livraison'} onChange={() => setMode('livraison')} />
+          <div>
+            <b>Livraison à domicile</b>
+            <div className="muted" style={{ color: 'inherit' }}>Par un livreur BeeCook, ou un coursier partenaire.</div>
+          </div>
+        </label>
+      ) : (
+        <label className="choix off">
+          <input type="radio" name="mode" disabled />
+          <div>
+            <b>Livraison</b> <span className="badge gris">{config.livraison_actif ? 'Pas chez cette cuisinière' : 'Bientôt'}</span>
+            <div className="muted">{config.livraison_actif ? 'Cette cuisinière propose seulement le retrait.' : 'La livraison arrive prochainement.'}</div>
+          </div>
+        </label>
+      )}
+
+      {mode === 'livraison' && livrable && (
+        <div className="carte" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div className="ligne">
+            <label className="champ"><span>Prénom</span><input value={adr.prenom} onChange={champ('prenom')} autoComplete="given-name" /></label>
+            <label className="champ"><span>Téléphone</span><input value={adr.telephone} onChange={champ('telephone')} inputMode="tel" autoComplete="tel" placeholder="06…" /></label>
+          </div>
+          <label className="champ"><span>Adresse (numéro et rue)</span><input value={adr.adresse} onChange={champ('adresse')} autoComplete="street-address" /></label>
+          <div className="ligne">
+            <label className="champ" style={{ flex: '0 0 34%' }}><span>Code postal</span><input value={adr.code_postal} onChange={champ('code_postal')} inputMode="numeric" maxLength={5} autoComplete="postal-code" /></label>
+            <label className="champ"><span>Ville</span><input value={adr.ville} onChange={champ('ville')} autoComplete="address-level2" /></label>
+          </div>
+          <label className="champ"><span>Étage, code, interphone (facultatif)</span><input value={adr.complement} onChange={champ('complement')} /></label>
+          <label className="champ">
+            <span>Heure de livraison souhaitée</span>
+            <select value={heure} onChange={(e) => setHeure(e.target.value)}>
+              {CRENEAUX.map((h) => <option key={h} value={h}>vers {heureCourte(h)}</option>)}
+            </select>
+          </label>
+          {devisOk
+            ? <div className="muted">Livraison : <b>{euros(devis.prix_cents)}</b>{devis.source === 'forfait' ? ' (forfait)' : ''} · prix garanti 30 min.</div>
+            : <button className="btn clair petit" style={{ alignSelf: 'flex-start' }} disabled={occupe || !adresseComplete} onClick={calculer}>{occupe ? 'Calcul…' : 'Calculer la livraison'}</button>}
         </div>
-      </label>
+      )}
 
       <div className="carte" style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 13 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -112,13 +176,16 @@ export default function Commander({ plat, user, onRetour, onFait }) {
         {config.paiement_actif && config.frais_service_cents > 0 && (
           <div style={{ display: 'flex', justifyContent: 'space-between' }} className="muted"><span>Frais de service</span><span>{euros(config.frais_service_cents)}</span></div>
         )}
+        {mode === 'livraison' && (
+          <div style={{ display: 'flex', justifyContent: 'space-between' }} className="muted"><span>Livraison vers {heureCourte(heure)}</span><span>{devisOk ? euros(devis.prix_cents) : 'à calculer'}</span></div>
+        )}
         <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--bord)', paddingTop: 4, marginTop: 2 }}>
-          <b>Total</b><span className="prix">{euros(plat.prix_cents * quantite + (config.paiement_actif ? config.frais_service_cents : 0))}</span>
+          <b>Total</b><span className="prix">{euros(total)}</span>
         </div>
         {config.paiement_actif && <div className="muted">Si tu as gagné la réduction de lancement, elle est déduite sur la page de paiement.</div>}
       </div>
       {erreur && <div className="bandeau alerte">{erreur}</div>}
-      <button className="btn large" disabled={occupe || complet || !date || date < premier} onClick={confirmer}>
+      <button className="btn large" disabled={occupe || complet || !date || date < premier || (mode === 'livraison' && !devisOk)} onClick={confirmer}>
         {occupe ? 'Un instant…' : config.paiement_actif ? 'Payer et confirmer' : 'Confirmer la commande'}
       </button>
       <p className="muted">

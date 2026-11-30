@@ -61,18 +61,29 @@ export function dateFr(iso) {
 let configPromesse = null
 export function chargerConfig() {
   if (!configPromesse) {
-    configPromesse = supabase.rpc('config_publique').then(({ data }) => data || { paiement_actif: false, frais_service_cents: 0 })
+    configPromesse = supabase.rpc('config_publique').then(({ data }) => data || { paiement_actif: false, frais_service_cents: 0, livraison_actif: false })
   }
   return configPromesse
 }
 
-// Appel de la fonction de paiement ; renvoie toujours un objet { ok, message?, ... }.
-export async function paiement(action, extra = {}) {
-  const { data, error } = await supabase.functions.invoke('beecook-paiement', { body: { action, ...extra } })
+// Appel d'une fonction serveur ; renvoie toujours un objet { ok, message?, ... }.
+async function appeler(fonction, action, extra, defaut) {
+  const { data, error } = await supabase.functions.invoke(fonction, { body: { action, ...extra } })
   if (error) {
-    try { return await error.context.json() } catch { return { ok: false, message: 'Paiement indisponible pour le moment.' } }
+    try { return await error.context.json() } catch { return { ok: false, message: defaut } }
   }
   return data
+}
+export const paiement = (action, extra = {}) => appeler('beecook-paiement', action, extra, 'Paiement indisponible pour le moment.')
+export const livraison = (action, extra = {}) => appeler('beecook-livraison', action, extra, 'Livraison indisponible pour le moment.')
+
+// Heures de livraison proposées aux clients.
+export const CRENEAUX = ['11:30', '12:00', '12:30', '13:00', '13:30', '14:00', '18:30', '19:00', '19:30', '20:00', '20:30', '21:00']
+
+// « 2026-12-01T11:00:00+00:00 » → « 12h00 » (heure de Paris).
+export function heureDe(iso) {
+  if (!iso) return ''
+  return new Date(iso).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).replace(':', 'h')
 }
 
 export function messageErreur(error) {

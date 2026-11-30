@@ -1,38 +1,26 @@
 import { useEffect, useState } from 'react'
 import { supabase, dateFr, messageErreur } from './supabase.js'
-
-// Listes courtes par défaut, puis « Tout voir ».
-function Liste({ titre, elements, nb = 5, rendu, vide }) {
-  const [tout, setTout] = useState(false)
-  const visibles = tout ? elements : elements.slice(0, nb)
-  return (
-    <div className="carte">
-      <h2 style={{ marginTop: 0 }}>{titre} <span className="muted">({elements.length})</span></h2>
-      {elements.length === 0 && <p className="muted">{vide}</p>}
-      <div className="liste">{visibles.map(rendu)}</div>
-      {elements.length > nb && (
-        <button className="lien" style={{ marginTop: 6 }} onClick={() => setTout(!tout)}>
-          {tout ? 'Réduire' : `Tout voir (${elements.length})`}
-        </button>
-      )}
-    </div>
-  )
-}
-
-function euroAdmin(cents) {
-  return ((cents || 0) / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
-}
-
-function Kpi({ nom, valeur, sombre, aide }) {
-  return (
-    <div className={`kpi ${sombre ? 'sombre' : ''}`} title={aide}>
-      <div className="valeur">{valeur ?? '–'}</div>
-      <div className="nom">{nom}{aide ? ' ⓘ' : ''}</div>
-    </div>
-  )
-}
+import { Liste, Kpi, euroAdmin } from './AdminCommun.jsx'
+import AdminLivraison from './AdminLivraison.jsx'
+import AdminBoutique from './AdminBoutique.jsx'
 
 export default function Admin() {
+  const [partie, setPartie] = useState('ensemble')
+  return (
+    <>
+      <div className="segments" role="tablist">
+        {[['ensemble', 'Vue d’ensemble'], ['livraison', 'Livraison'], ['boutique', 'Boutique']].map(([cle, texte]) => (
+          <button key={cle} role="tab" aria-selected={partie === cle} className={partie === cle ? 'actif' : ''} onClick={() => setPartie(cle)}>{texte}</button>
+        ))}
+      </div>
+      {partie === 'ensemble' && <Ensemble />}
+      {partie === 'livraison' && <AdminLivraison />}
+      {partie === 'boutique' && <AdminBoutique />}
+    </>
+  )
+}
+
+function Ensemble() {
   const [vue, setVue] = useState(null)
   const [erreur, setErreur] = useState('')
 

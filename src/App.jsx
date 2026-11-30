@@ -7,8 +7,10 @@ import Commandes from './Commandes.jsx'
 import Cuisiner from './Cuisiner.jsx'
 import Admin from './Admin.jsx'
 import Cloche from './Cloche.jsx'
+import Livrer from './Livrer.jsx'
+import { NotationsEnAttente } from './Avis.jsx'
 
-const ONGLETS = ['decouvrir', 'commandes', 'cuisiner', 'admin']
+const ONGLETS = ['decouvrir', 'commandes', 'cuisiner', 'livrer', 'admin']
 
 // Onglet demandé par un lien de notification (?onglet=commandes).
 function ongletDepuisUrl(url = window.location.href) {
@@ -26,6 +28,7 @@ const ICONES = {
   decouvrir: <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
   commandes: <path d="M6 3h12l1 18H5zM9 7a3 3 0 0 0 6 0" />,
   cuisiner: <path d="M6 14a4 4 0 1 1 2-7.5A4 4 0 0 1 16 6.5 4 4 0 1 1 18 14v6H6zM6 17h12" />,
+  livrer: <path d="M5 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0M15 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0M9 17h6M3 13h8l2-5h4l2 5M13 8V5h3" />,
   admin: <path d="M4 20V10M10 20V4M16 20v-8M22 20H2" />,
 }
 
@@ -63,17 +66,20 @@ export default function App() {
 function Espace({ user }) {
   const [onglet, setOnglet] = useState(() => ongletDepuisUrl() || (new URLSearchParams(window.location.search).get('paiement') ? 'commandes' : 'decouvrir'))
   const [retourPaiement, setRetourPaiement] = useState(null)
+  const [retourBoutique, setRetourBoutique] = useState(null)
+  const [estLivreur, setEstLivreur] = useState(false)
   const [plat, setPlat] = useState(null)
   const [admin, setAdmin] = useState(false)
   const [estCuisiniere, setEstCuisiniere] = useState(false)
   const [schemaFerme, setSchemaFerme] = useState(false)
-  const [confirmation, setConfirmation] = useState(false)
+  const [confirmation, setConfirmation] = useState(null)
 
   useEffect(() => {
     const signaler = () => supabase.rpc('touch').then(({ error }) => setSchemaFerme(schemaNonExpose(error)))
     signaler()
     supabase.rpc('is_admin').then(({ data }) => setAdmin(data === true))
     supabase.from('cuisinieres').select('user_id').eq('user_id', user.id).maybeSingle().then(({ data }) => setEstCuisiniere(!!data))
+    supabase.from('livreurs').select('user_id').eq('user_id', user.id).maybeSingle().then(({ data }) => setEstLivreur(!!data))
     const minuteur = setInterval(signaler, 2 * 60 * 1000)
     // Appui sur une notification alors que l'appli est déjà ouverte.
     const message = (e) => {
@@ -92,6 +98,15 @@ function Espace({ user }) {
     } else if (retour === 'annule') {
       setRetourPaiement('annule')
     }
+    // Retour du paiement d'une commande de la boutique.
+    const boutique = params.get('boutique')
+    const idBoutique = params.get('id')
+    if (boutique === 'ok' && idBoutique) {
+      setRetourBoutique('verification')
+      paiement('boutique_confirmer', { boutique_id: idBoutique }).then((r) => setRetourBoutique(r?.payee ? 'payee' : 'attente'))
+    } else if (boutique === 'annule') {
+      setRetourBoutique('annule')
+    }
     if (window.location.search) window.history.replaceState(null, '', window.location.pathname)
     return () => {
       clearInterval(minuteur)
@@ -101,13 +116,15 @@ function Espace({ user }) {
 
   function aller(o) {
     setPlat(null)
-    setConfirmation(false)
+    setConfirmation(null)
     setRetourPaiement(null)
+    setRetourBoutique(null)
     setOnglet(o)
     window.scrollTo(0, 0)
   }
 
   const onglets = [['decouvrir', 'Découvrir'], ['commandes', 'Commandes'], ['cuisiner', 'Cuisiner']]
+  if (estLivreur || onglet === 'livrer') onglets.push(['livrer', 'Livrer'])
   if (admin) onglets.push(['admin', 'Admin'])
 
   return (
@@ -133,24 +150,26 @@ function Espace({ user }) {
         {retourPaiement && onglet === 'commandes' && (
           <div className={`bandeau ${retourPaiement === 'annule' || retourPaiement === 'attente' ? 'alerte' : 'info'}`}>
             {retourPaiement === 'verification' && 'Vérification du paiement…'}
-            {retourPaiement === 'payee' && <><b>Paiement reçu, merci !</b> La cuisinière est prévenue. Touche 💬 pour convenir de l’heure de retrait.</>}
+            {retourPaiement === 'payee' && <><b>Paiement reçu, merci !</b> La cuisinière est prévenue. L’adresse de retrait ou le suivi de livraison est dans ta commande.</>}
             {retourPaiement === 'attente' && 'Paiement pas encore confirmé. Si tu as bien payé, actualise dans un instant.'}
             {retourPaiement === 'annule' && 'Paiement annulé : ta commande reste en attente. Tu peux la payer ou l’annuler ci-dessous.'}
           </div>
         )}
         {confirmation && (
           <div className="bandeau info">
-            <b>Commande enregistrée.</b> Touche 💬 pour convenir de l’adresse et de l’heure de retrait avec la cuisinière.
+            <b>Commande enregistrée.</b> {confirmation === 'livraison' ? 'On cherche ton livreur : le suivi s’affiche dans ta commande.' : 'L’adresse de retrait est dans ta commande ; touche 💬 pour convenir de l’heure.'}
           </div>
         )}
-        {onglet === 'decouvrir' && !plat && <Decouvrir onCommander={(p) => { setPlat(p); setConfirmation(false); window.scrollTo(0, 0) }} />}
+        {onglet === 'decouvrir' && !plat && <Decouvrir onCommander={(p) => { setPlat(p); setConfirmation(null); window.scrollTo(0, 0) }} onLivrer={estLivreur ? null : () => aller('livrer')} />}
         {onglet === 'decouvrir' && plat && (
-          <Commander plat={plat} user={user} onRetour={() => setPlat(null)} onFait={() => { setPlat(null); setConfirmation(true); setOnglet('commandes') }} />
+          <Commander plat={plat} user={user} onRetour={() => setPlat(null)} onFait={(mode) => { setPlat(null); setConfirmation(mode || 'retrait'); setOnglet('commandes') }} />
         )}
         {onglet === 'commandes' && <Commandes key={retourPaiement || "c"} user={user} estCuisiniere={estCuisiniere} />}
-        {onglet === 'cuisiner' && <Cuisiner user={user} onProfilChange={(p) => setEstCuisiniere(!!p)} />}
+        {onglet === 'cuisiner' && <Cuisiner key={retourBoutique || 'c'} user={user} retourBoutique={retourBoutique} onProfilChange={(p) => setEstCuisiniere(!!p)} />}
+        {onglet === 'livrer' && <Livrer />}
         {onglet === 'admin' && admin && <Admin />}
       </main>
+      <NotationsEnAttente actif={!plat} />
 
       <nav className="nav">
         <div className="rangee">

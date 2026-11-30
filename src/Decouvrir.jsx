@@ -5,7 +5,7 @@ import Installer from './Installer.jsx'
 import ActiverNotifs from './ActiverNotifs.jsx'
 import { Note, chargerNotes } from './Avis.jsx'
 
-export default function Decouvrir({ onCommander }) {
+export default function Decouvrir({ onCommander, onLivrer }) {
   const [plats, setPlats] = useState(null)
   const [erreur, setErreur] = useState('')
   const [filtre, setFiltre] = useState('')
@@ -14,7 +14,7 @@ export default function Decouvrir({ onCommander }) {
   useEffect(() => {
     supabase
       .from('plats')
-      .select('id, nom, description, ingredients, allergenes, prix_cents, delai_preparation, photo_path, portions_max_jour, heure_limite, cuisiniere_id, cuisinieres(nom, ville)')
+      .select('id, nom, description, ingredients, allergenes, prix_cents, delai_preparation, photo_path, portions_max_jour, heure_limite, cuisiniere_id, cuisinieres(nom, ville, livraison_acceptee)')
       .eq('actif', true)
       .order('created_at', { ascending: false })
       .then(({ data, error }) => {
@@ -60,7 +60,7 @@ export default function Decouvrir({ onCommander }) {
               <div className="titre">{p.nom}</div>
               <Note note={notes[p.id]} />
             </div>
-            <div className="sous">{p.cuisinieres?.nom}{p.cuisinieres?.ville ? ` · ${p.cuisinieres.ville}` : ''}</div>
+            <div className="sous">{p.cuisinieres?.nom}{p.cuisinieres?.ville ? ` · ${p.cuisinieres.ville}` : ''}{p.cuisinieres?.livraison_acceptee ? ' · 🛵' : ''}</div>
             {p.allergenes && <div className="muted">Allergènes : {p.allergenes}</div>}
             <div className="bas">
               <span className="prix">{euros(p.prix_cents)}</span>
@@ -69,6 +69,7 @@ export default function Decouvrir({ onCommander }) {
           </div>
         </div>
       ))}
+      {onLivrer && <button className="lien" style={{ alignSelf: 'center', marginTop: 6 }} onClick={onLivrer}>Tu veux livrer pour BeeCook ? Deviens livreur</button>}
     </>
   )
 }

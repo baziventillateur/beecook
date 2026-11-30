@@ -8,6 +8,8 @@
 //  - { action: 'compte_ouvrir' }            : crée le compte de versement et renvoie le lien Stripe (identité, RIB)
 //  - { action: 'verser', commande_id }      : appelée par la base à la remise : virement à la cuisinière
 //  - { action: 'rembourser', commande_id }  : appelée par la base à l'annulation d'une commande payée
+//  - { action: 'boutique_payer', boutique_id }     : la cuisinière règle sa commande de fournitures (boutique BeeCook)
+//  - { action: 'boutique_confirmer', boutique_id } : relit ce paiement chez Stripe et marque la commande payée
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
 const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
@@ -140,7 +142,7 @@ Deno.serve(async (req) => {
     if (action === 'payer' || action === 'confirmer') {
       if (!UUID.test(commandeId)) return json({ ok: false }, 400);
       const { data: c } = await supabase.from('commandes')
-        .select('id, client_id, statut, total_cents, quantite, date_retrait, checkout_session_id, plats(nom)')
+        .select('id, client_id, statut, total_cents, quantite, date_retrait, mode, checkout_session_id, plats(nom)')
         .eq('id', commandeId).eq('client_id', user.id).maybeSingle();
       if (!c) return json({ ok: false, message: 'Commande introuvable' }, 404);
       if (c.statut !== 'en_attente') return json({ ok: true, payee: c.statut !== 'annulee' });
@@ -158,7 +160,7 @@ Deno.serve(async (req) => {
       if (action === 'confirmer') return json({ ok: true, payee: false });
       if (c.total_cents < 50) return json({ ok: false, message: 'Montant trop faible pour un paiement par carte.' });
 
-      const nom = `${c.quantite} × ${(c.plats as { nom?: string } | null)?.nom ?? 'Plat'} · ${String(c.date_retrait).split('-').reverse().slice(0, 2).join('/')}`;
+      const nom = `${c.quantite} × ${(c.plats as { nom?: string } | null)?.nom ?? 'Plat'} · ${String(c.date_retrait).split('-').reverse().slice(0, 2).join('/')}${c.mode === 'livraison' ? ' · livraison comprise' : ''}`;
       const s = await stripe('POST', 'checkout/sessions', {
         mode: 'payment', locale: 'fr', client_reference_id: c.id, customer_email: user.email ?? '',
         success_url: `${site}?paiement=ok&commande=${c.id}`, cancel_url: `${site}?paiement=annule&commande=${c.id}`,
@@ -174,6 +176,53 @@ Deno.serve(async (req) => {
         'metadata[app]': 'beecook', 'metadata[commande_id]': c.id,
       });
       await supabase.from('commandes').update({ checkout_session_id: s.id }).eq('id', c.id);
+      return json({ ok: true, url: s.url });
+    }
+
+    if (action === 'boutique_payer' || action === 'boutique_confirmer') {
+      const boutiqueId = String(body?.boutique_id ?? '');
+      if (!UUID.test(boutiqueId)) return json({ ok: false }, 400);
+      const { data: b } = await supabase.from('boutique_commandes')
+        .select('id, cuisiniere_id, statut, total_cents, port_cents, checkout_session_id, boutique_lignes(nom, prix_cents, quantite)')
+        .eq('id', boutiqueId).eq('cuisiniere_id', user.id).maybeSingle();
+      if (!b) return json({ ok: false, message: 'Commande introuvable' }, 404);
+      if (b.statut !== 'en_attente') return json({ ok: true, payee: b.statut !== 'annulee' });
+
+      if (b.checkout_session_id) {
+        const s = await stripe('GET', `checkout/sessions/${b.checkout_session_id}`);
+        if (s.payment_status === 'paid' && s.metadata?.boutique_id === b.id && Number(s.amount_total) === b.total_cents) {
+          await supabase.from('boutique_commandes').update({
+            statut: 'payee', paye_at: new Date().toISOString(), payment_intent_id: String(s.payment_intent ?? ''), updated_at: new Date().toISOString(),
+          }).eq('id', b.id).eq('statut', 'en_attente');
+          return json({ ok: true, payee: true });
+        }
+        if (action === 'boutique_payer' && s.status === 'open' && s.url) return json({ ok: true, url: s.url });
+      }
+      if (action === 'boutique_confirmer') return json({ ok: true, payee: false });
+      if (b.total_cents < 50) return json({ ok: false, message: 'Montant trop faible pour un paiement par carte.' });
+
+      // Le détail des articles apparaît sur la page de paiement ; les prix viennent de la base.
+      const params: Record<string, string> = {
+        mode: 'payment', locale: 'fr', client_reference_id: b.id, customer_email: user.email ?? '',
+        success_url: `${site}?boutique=ok&id=${b.id}&onglet=cuisiner`, cancel_url: `${site}?boutique=annule&id=${b.id}&onglet=cuisiner`,
+        expires_at: String(Math.floor(Date.now() / 1000) + 30 * 60),
+        'payment_intent_data[statement_descriptor_suffix]': 'BEECOOK',
+        'payment_intent_data[metadata][app]': 'beecook',
+        'payment_intent_data[metadata][type]': 'boutique',
+        'payment_intent_data[metadata][boutique_id]': b.id,
+        'metadata[app]': 'beecook', 'metadata[type]': 'boutique', 'metadata[boutique_id]': b.id,
+      };
+      const lignes = (b.boutique_lignes ?? []) as { nom: string; prix_cents: number; quantite: number }[];
+      if (b.port_cents > 0) lignes.push({ nom: 'Livraison du colis', prix_cents: b.port_cents, quantite: 1 });
+      lignes.forEach((l, i) => {
+        params[`line_items[${i}][quantity]`] = String(l.quantite);
+        params[`line_items[${i}][price_data][currency]`] = 'eur';
+        params[`line_items[${i}][price_data][unit_amount]`] = String(l.prix_cents);
+        params[`line_items[${i}][price_data][product_data][name]`] = `BeeCook — ${l.nom}`.slice(0, 120);
+      });
+      const s = await stripe('POST', 'checkout/sessions', params);
+      if (Number(s.amount_total) !== b.total_cents) return json({ ok: false, message: 'Montant incohérent, réessaie.' });
+      await supabase.from('boutique_commandes').update({ checkout_session_id: s.id }).eq('id', b.id);
       return json({ ok: true, url: s.url });
     }
 

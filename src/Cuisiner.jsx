@@ -4,6 +4,7 @@ import { envoyerPhoto, supprimerPhoto, photoPourIA } from './photos.js'
 import { PhotoPlat } from './Assiette.jsx'
 import ActiverNotifs from './ActiverNotifs.jsx'
 import { Note, chargerNotes } from './Avis.jsx'
+import Boutique from './Boutique.jsx'
 
 const CHARTE = [
   'Je déclare les allergènes présents dans chaque plat, et je les indique sur la fiche.',
@@ -26,7 +27,7 @@ function heures(intervalle) {
   return Number.isFinite(h) ? `${h} h` : ''
 }
 
-export default function Cuisiner({ user, onProfilChange }) {
+export default function Cuisiner({ user, onProfilChange, retourBoutique }) {
   const [profil, setProfil] = useState(undefined)
   const [erreur, setErreur] = useState('')
 
@@ -41,7 +42,7 @@ export default function Cuisiner({ user, onProfilChange }) {
   if (profil === undefined) return <p className="muted">Chargement…</p>
   if (erreur) return <div className="bandeau alerte">{erreur}</div>
   if (!profil) return <Inscription user={user} onFait={charger} />
-  return <Espace user={user} profil={profil} />
+  return <Espace user={user} profil={profil} retourBoutique={retourBoutique} onProfil={charger} />
 }
 
 export function Inscription({ user, onFait }) {
@@ -79,6 +80,12 @@ export function Inscription({ user, onFait }) {
           <label className="champ"><span>Prénom ou nom affiché</span><input value={nom} onChange={(e) => setNom(e.target.value)} placeholder="Fatima" /></label>
           <label className="champ"><span>Ville ou arrondissement</span><input value={ville} onChange={(e) => setVille(e.target.value)} placeholder="Paris 20e" /></label>
           <p className="muted">Ton adresse exacte n’est jamais affichée : elle n’est donnée qu’aux clients qui ont commandé.</p>
+          <div className="carte" style={{ display: 'flex', gap: 8, alignItems: 'center', boxShadow: 'none' }}>
+            <span style={{ fontSize: 24 }}>🛍️</span>
+            <span className="muted" style={{ color: 'var(--noir)' }}>
+              <b>Une boutique t’attend aussi :</b> ton pack de démarrage (barquettes, sacs, étiquettes allergènes, sac isotherme…) et des emballages à la carte, livrés chez toi.
+            </span>
+          </div>
           <button className="btn large" disabled={nom.trim().length < 2} onClick={() => setEtape(2)}>Continuer</button>
         </>
       ) : (
@@ -157,7 +164,79 @@ function CompteVersement() {
   )
 }
 
-function Espace({ user, profil }) {
+// Adresse de la cuisine (privée) : sert au retrait par les clients et au passage des coursiers.
+function AdresseCuisine({ profil, onProfil }) {
+  const [adresse, setAdresse] = useState(undefined)
+  const [edition, setEdition] = useState(false)
+  const [f, setF] = useState({ adresse: '', code_postal: '', ville: '', complement: '', telephone: '', livraison: false })
+  const [occupe, setOccupe] = useState(false)
+  const [erreur, setErreur] = useState('')
+
+  useEffect(() => {
+    supabase.from('adresses_cuisinieres').select('*').eq('user_id', profil.user_id).maybeSingle().then(({ data }) => {
+      setAdresse(data || null)
+      if (data) setF({ adresse: data.adresse, code_postal: data.code_postal, ville: data.ville, complement: data.complement || '', telephone: data.telephone, livraison: profil.livraison_acceptee })
+      else setF((x) => ({ ...x, ville: profil.ville || '' }))
+    })
+  }, [profil.user_id])
+
+  async function enregistrer() {
+    setOccupe(true)
+    setErreur('')
+    const { error } = await supabase.rpc('enregistrer_adresse_cuisine', {
+      p_adresse: f.adresse, p_code_postal: f.code_postal, p_ville: f.ville, p_complement: f.complement, p_telephone: f.telephone, p_livraison: f.livraison,
+    })
+    setOccupe(false)
+    if (error) return setErreur(messageErreur(error))
+    setAdresse({ ...f })
+    setEdition(false)
+    onProfil?.()
+  }
+
+  if (adresse === undefined) return null
+  const champ = (cle) => (e) => setF({ ...f, [cle]: e.target.value })
+  if (adresse && !edition) {
+    return (
+      <div className="carte" style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
+        <div style={{ minWidth: 0 }}>
+          <b style={{ fontSize: 13 }}>📍 Retrait et livraison</b>
+          <div className="muted">{adresse.adresse}, {adresse.code_postal} {adresse.ville}</div>
+          <div className="muted">{profil.livraison_acceptee ? '🛵 Livraison proposée aux clients' : 'Retrait seulement'}</div>
+        </div>
+        <button className="lien" onClick={() => setEdition(true)}>Modifier</button>
+      </div>
+    )
+  }
+  return (
+    <div className="carte" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <b style={{ fontSize: 13 }}>📍 Ton adresse de retrait</b>
+      <span className="muted">Jamais affichée publiquement : donnée au client une fois payé, et au livreur qui vient chercher le plat.</span>
+      <label className="champ"><span>Adresse (numéro et rue)</span><input value={f.adresse} onChange={champ('adresse')} autoComplete="street-address" /></label>
+      <div className="ligne">
+        <label className="champ" style={{ flex: '0 0 34%' }}><span>Code postal</span><input value={f.code_postal} onChange={champ('code_postal')} inputMode="numeric" maxLength={5} /></label>
+        <label className="champ"><span>Ville</span><input value={f.ville} onChange={champ('ville')} /></label>
+      </div>
+      <div className="ligne">
+        <label className="champ"><span>Téléphone</span><input value={f.telephone} onChange={champ('telephone')} inputMode="tel" placeholder="06…" /></label>
+        <label className="champ"><span>Étage, code (facultatif)</span><input value={f.complement} onChange={champ('complement')} /></label>
+      </div>
+      <label className="interrupteur">
+        <input type="checkbox" checked={f.livraison} onChange={(e) => setF({ ...f, livraison: e.target.checked })} />
+        Je propose aussi la livraison (un livreur vient chercher le plat chez moi)
+      </label>
+      {erreur && <div className="bandeau alerte">{erreur}</div>}
+      <div style={{ display: 'flex', gap: 8 }}>
+        {adresse && <button className="btn clair petit" onClick={() => setEdition(false)}>Annuler</button>}
+        <button className="btn petit" disabled={occupe || f.adresse.trim().length < 3 || !/^\d{5}$/.test(f.code_postal.trim()) || !f.ville.trim() || f.telephone.trim().length < 10} onClick={enregistrer}>
+          {occupe ? 'Enregistrement…' : 'Enregistrer'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function Espace({ user, profil, retourBoutique, onProfil }) {
+  const [vue, setVue] = useState(retourBoutique ? 'boutique' : 'plats')
   const [plats, setPlats] = useState(null)
   const [ajout, setAjout] = useState(false)
   const [edition, setEdition] = useState(null)
@@ -191,6 +270,9 @@ function Espace({ user, profil }) {
   if (ajout || edition) {
     return <FormPlat user={user} plat={edition} onFin={() => { setAjout(false); setEdition(null); charger() }} />
   }
+  if (vue === 'boutique') {
+    return <Boutique user={user} profil={profil} retour={retourBoutique} onRetour={() => setVue('plats')} />
+  }
 
   return (
     <>
@@ -206,6 +288,16 @@ function Espace({ user, profil }) {
       {profil.statut === 'suspendu' && <div className="bandeau alerte">Ton profil est suspendu. Contacte l’équipe BeeCook.</div>}
       <ActiverNotifs texte="Pour être prévenue de chaque nouvelle commande." />
       {profil.statut === 'valide' && <CompteVersement />}
+      <button className="carte" onClick={() => setVue('boutique')}
+        style={{ display: 'flex', gap: 10, alignItems: 'center', textAlign: 'left', cursor: 'pointer', background: 'linear-gradient(135deg, #fff, #fff1c2)' }}>
+        <span style={{ fontSize: 26 }}>🛍️</span>
+        <span style={{ flex: 1 }}>
+          <b style={{ fontSize: 13 }}>Boutique BeeCook</b>
+          <span className="muted" style={{ display: 'block' }}>Ton pack de démarrage et des emballages à la carte.</span>
+        </span>
+        <span className="badge">Voir ›</span>
+      </button>
+      <AdresseCuisine profil={profil} onProfil={onProfil} />
       {erreur && <div className="bandeau alerte">{erreur}</div>}
       <button className="btn large" onClick={() => setAjout(true)}>+ Ajouter un plat</button>
       {plats === null && <p className="muted">Chargement…</p>}

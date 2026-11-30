@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { supabase, euros, dateFr, messageErreur, chargerConfig, paiement } from './supabase.js'
+import { supabase, euros, dateFr, messageErreur, chargerConfig, paiement, heureDe, heureCourte } from './supabase.js'
 import Conversation from './Conversation.jsx'
-import { Noter } from './Avis.jsx'
+import { Noter, ModaleNotation, Note } from './Avis.jsx'
 
 const STATUTS = {
   en_attente: ['En attente', 'gris'],
@@ -12,9 +12,21 @@ const STATUTS = {
 }
 const EN_COURS = ['en_attente', 'payee', 'prete']
 
-function Statut({ s }) {
+const ETATS_LIVRAISON = {
+  attente_paiement: 'après paiement',
+  proposee: 'recherche d’un livreur',
+  acceptee: 'livreur trouvé',
+  externe_demandee: 'réservation du coursier',
+  externe: 'coursier réservé',
+  recuperee: 'en route',
+  livree: 'livrée',
+  annulee: 'annulée',
+  echec: 'coursier à trouver, BeeCook s’en occupe',
+}
+
+function Statut({ s, mode }) {
   const [texte, couleur] = STATUTS[s] || [s, 'gris']
-  return <span className={`badge ${couleur}`}>{texte}</span>
+  return <span className={`badge ${couleur}`}>{s === 'livree' && mode === 'livraison' ? 'Livrée' : texte}</span>
 }
 
 // Suivi de l'argent : versement (côté cuisinière) ou remboursement (côté client).
@@ -29,6 +41,41 @@ function Argent({ c, cuisiniere }) {
     return c.remboursement_statut === 'rembourse' ? <span className="badge vert">Remboursée</span> : <span className="badge gris">Remboursement en cours</span>
   }
   return null
+}
+
+// Ligne de suivi de la livraison (heure, livreur, lien de suivi).
+function SuiviLivraison({ l, cuisiniere }) {
+  if (!l) return null
+  const quand = cuisiniere ? `passage vers ${heureDe(l.retrait_at)}` : `livraison vers ${heureCourte(String(l.heure).slice(0, 5))}`
+  const qui = l.coursier_nom ? ` · ${l.coursier_nom}${l.prestataire === 'interne' ? ' (BeeCook)' : l.prestataire === 'stuart' ? ' (Stuart)' : ''}` : ''
+  return (
+    <div className="muted">
+      🛵 {quand} · {ETATS_LIVRAISON[l.statut] || l.statut}{qui}
+      {l.suivi_url && <> · <a href={l.suivi_url} target="_blank" rel="noreferrer">Suivre</a></>}
+      {l.coursier_tel && <> · <a href={`tel:${l.coursier_tel}`}>Appeler</a></>}
+    </div>
+  )
+}
+
+// Adresse de retrait, donnée une fois la commande payée.
+function AdresseRetrait({ commandeId }) {
+  const [adresse, setAdresse] = useState(undefined)
+  const [erreur, setErreur] = useState('')
+  async function voir() {
+    const { data, error } = await supabase.rpc('adresse_retrait', { p_commande: commandeId })
+    if (error) return setErreur(messageErreur(error))
+    setAdresse(data)
+  }
+  if (erreur) return <div className="muted" style={{ width: '100%' }}>{erreur}</div>
+  if (adresse === undefined) return <button className="lien" onClick={voir}>📍 Adresse</button>
+  if (!adresse) return <div className="muted" style={{ width: '100%' }}>📍 Adresse pas encore renseignée : demande-la par message.</div>
+  const texte = `${adresse.adresse}, ${adresse.code_postal} ${adresse.ville}`
+  return (
+    <div className="muted" style={{ width: '100%' }}>
+      📍 <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(texte)}`} target="_blank" rel="noreferrer">{texte}</a>
+      {adresse.complement ? ` · ${adresse.complement}` : ''}
+    </div>
+  )
 }
 
 function BoutonMessage({ nonLus, onClick }) {
@@ -66,12 +113,16 @@ export default function Commandes({ user, estCuisiniere }) {
   const [miennes, setMiennes] = useState(null)
   const [recues, setRecues] = useState(null)
   const [nonLus, setNonLus] = useState({})
+  const [suivis, setSuivis] = useState({})
+  const [notesClients, setNotesClients] = useState({})
+  const [clientsNotes, setClientsNotes] = useState(new Set())
   const [erreur, setErreur] = useState('')
   const [occupe, setOccupe] = useState(null)
   const [toutesRecues, setToutesRecues] = useState(false)
   const [conversation, setConversation] = useState(null)
   const [notees, setNotees] = useState(new Set())
   const [enNotation, setEnNotation] = useState(null)
+  const [modale, setModale] = useState(null)
   const [config, setConfig] = useState({ paiement_actif: false })
 
   useEffect(() => { chargerConfig().then(setConfig) }, [])
@@ -86,18 +137,28 @@ export default function Commandes({ user, estCuisiniere }) {
     setErreur(r?.message || 'Paiement indisponible pour le moment.')
   }
 
-  const champs = 'id, date_retrait, mode, statut, quantite, total_cents, part_cuisiniere_cents, reduction_cents, paye_at, versement_statut, remboursement_statut, created_at, plats(nom), cuisinieres(nom)'
+  const champs = 'id, client_id, date_retrait, mode, statut, quantite, total_cents, livraison_cents, part_cuisiniere_cents, reduction_cents, paye_at, versement_statut, remboursement_statut, created_at, plats(nom), cuisinieres(nom)'
 
   function charger() {
     supabase.from('commandes').select(champs).eq('client_id', user.id).order('date_retrait', { ascending: false }).limit(50)
       .then(({ data, error }) => { if (error) setErreur(messageErreur(error)); setMiennes(data || []) })
     if (estCuisiniere) {
       supabase.from('commandes').select(champs).eq('cuisiniere_id', user.id).order('date_retrait', { ascending: true }).limit(200)
-        .then(({ data }) => setRecues(data || []))
+        .then(({ data }) => {
+          setRecues(data || [])
+          const clients = [...new Set((data || []).map((c) => c.client_id))]
+          if (clients.length) {
+            supabase.rpc('notes_clients', { p_clients: clients })
+              .then(({ data: n }) => setNotesClients(Object.fromEntries((n || []).map((x) => [x.client_id, { moyenne: Number(x.moyenne), nb: Number(x.nb) }]))))
+          }
+        })
+      supabase.from('avis_clients').select('commande_id').eq('cuisiniere_id', user.id)
+        .then(({ data }) => setClientsNotes(new Set((data || []).map((a) => a.commande_id))))
     }
     supabase.from('avis').select('commande_id').eq('client_id', user.id)
       .then(({ data }) => setNotees(new Set((data || []).map((a) => a.commande_id))))
     supabase.rpc('mes_non_lus').then(({ data }) => setNonLus(Object.fromEntries((data || []).map((r) => [r.commande_id, Number(r.n)]))))
+    supabase.rpc('livraisons_suivi').then(({ data }) => setSuivis(Object.fromEntries((Array.isArray(data) ? data : []).map((l) => [l.commande_id, l]))))
   }
   useEffect(() => {
     if (conversation) return
@@ -113,6 +174,8 @@ export default function Commandes({ user, estCuisiniere }) {
     const { error } = await supabase.rpc('commande_statut', { p_id: c.id, p_statut: statut })
     setOccupe(null)
     if (error) return setErreur(messageErreur(error))
+    // Plat remis : la cuisinière peut noter le client tout de suite (ou plus tard).
+    if (statut === 'livree') setModale({ commande_id: c.id, type: 'noter_client', plat: c.plats?.nom || 'plat' })
     charger()
   }
 
@@ -123,12 +186,13 @@ export default function Commandes({ user, estCuisiniere }) {
   // À préparer d'abord ; les commandes terminées passent derrière un bouton.
   // Quand le paiement est actif, une commande non payée n'apparaît pas encore chez la cuisinière.
   const aTraiter = (recues || []).filter((c) => EN_COURS.includes(c.statut) && !(config.paiement_actif && c.statut === 'en_attente'))
-  const terminees = (recues || []).filter((c) => !EN_COURS.includes(c.statut))
+  const terminees = (recues || []).filter((c) => !EN_COURS.includes(c.statut)).reverse()
 
   return (
     <>
       <h1>Commandes</h1>
       {erreur && <div className="bandeau alerte">{erreur}</div>}
+      {modale && <ModaleNotation item={modale} onFin={(note) => { if (note) setClientsNotes(new Set([...clientsNotes, modale.commande_id])); setModale(null) }} />}
 
       {estCuisiniere && (
         <>
@@ -139,15 +203,21 @@ export default function Commandes({ user, estCuisiniere }) {
             {recues && aTraiter.length === 0 && <p className="muted">Aucune commande à préparer.</p>}
             <div className="liste">
               {aTraiter.map((c) => (
-                <div key={c.id} className="rang">
+                <div key={c.id} className="rang" style={{ flexWrap: 'wrap' }}>
                   <div>
                     <b>{c.quantite} × {c.plats?.nom}</b>
-                    <div className="muted">{dateFr(c.date_retrait)} · {c.mode === 'retrait' ? 'Retrait' : 'Livraison'} · {euros(c.total_cents)}</div>
+                    <div className="muted">
+                      {dateFr(c.date_retrait)} · {c.mode === 'retrait' ? 'Retrait' : 'Livraison'} · {euros(c.part_cuisiniere_cents ?? c.total_cents)}
+                      {notesClients[c.client_id] && <> · client <Note note={notesClients[c.client_id]} /></>}
+                    </div>
+                    {c.mode === 'livraison' && <SuiviLivraison l={suivis[c.id]} cuisiniere />}
                   </div>
                   <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
                     <BoutonMessage nonLus={nonLus[c.id]} onClick={() => setConversation({ c, cuisiniere: true })} />
                     {c.statut === 'prete'
-                      ? <button className="btn petit" disabled={occupe === c.id} onClick={() => changer(c, 'livree')}>Remise</button>
+                      ? (c.mode === 'livraison'
+                        ? <span className="badge">Attente coursier</span>
+                        : <button className="btn petit" disabled={occupe === c.id} onClick={() => changer(c, 'livree')}>Remise</button>)
                       : <button className="btn petit" disabled={occupe === c.id} onClick={() => changer(c, 'prete')}>Prête</button>}
                     <button className="lien" disabled={occupe === c.id} onClick={() => changer(c, 'annulee')}>Annuler</button>
                   </div>
@@ -166,8 +236,11 @@ export default function Commandes({ user, estCuisiniere }) {
                         <div><b>{c.quantite} × {c.plats?.nom}</b><div className="muted">{dateFr(c.date_retrait)}{c.part_cuisiniere_cents ? ` · ${euros(c.part_cuisiniere_cents)} pour toi` : ''}</div></div>
                         <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                           <BoutonMessage nonLus={nonLus[c.id]} onClick={() => setConversation({ c, cuisiniere: true })} />
-                          <Statut s={c.statut} />
+                          <Statut s={c.statut} mode={c.mode} />
                           <Argent c={c} cuisiniere />
+                          {c.statut === 'livree' && !clientsNotes.has(c.id) && (
+                            <button className="btn miel petit" onClick={() => setModale({ commande_id: c.id, type: 'noter_client', plat: c.plats?.nom || 'plat' })}>Noter le client</button>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -192,12 +265,13 @@ export default function Commandes({ user, estCuisiniere }) {
                   {c.cuisinieres?.nom} · {dateFr(c.date_retrait)} · {euros(c.total_cents)}
                   {c.reduction_cents > 0 && <span className="badge vert" style={{ marginLeft: 4 }}>−{euros(c.reduction_cents)}</span>}
                 </div>
+                {c.mode === 'livraison' && EN_COURS.includes(c.statut) && <SuiviLivraison l={suivis[c.id]} />}
               </div>
               <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                 <BoutonMessage nonLus={nonLus[c.id]} onClick={() => setConversation({ c, cuisiniere: false })} />
                 {c.statut === 'en_attente' && config.paiement_actif
                   ? <button className="btn petit" disabled={occupe === c.id} onClick={() => payer(c)}>Payer</button>
-                  : <Statut s={c.statut} />}
+                  : <Statut s={c.statut} mode={c.mode} />}
                 <Argent c={c} />
                 {(c.statut === 'en_attente' || c.statut === 'payee') && (
                   <button className="lien" disabled={occupe === c.id} onClick={() => changer(c, 'annulee')}>Annuler</button>
@@ -206,6 +280,9 @@ export default function Commandes({ user, estCuisiniere }) {
                   <button className="btn miel petit" onClick={() => setEnNotation(c.id)}>Noter</button>
                 )}
               </div>
+              {c.mode === 'retrait' && (c.statut === 'payee' || c.statut === 'prete' || (c.statut === 'en_attente' && !config.paiement_actif)) && (
+                <AdresseRetrait commandeId={c.id} />
+              )}
               {enNotation === c.id && (
                 <Noter commande={c} onFait={() => { setNotees(new Set([...notees, c.id])); setEnNotation(null) }} />
               )}
