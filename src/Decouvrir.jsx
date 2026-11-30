@@ -5,7 +5,7 @@ import Installer from './Installer.jsx'
 import ActiverNotifs from './ActiverNotifs.jsx'
 import { Note, chargerNotes } from './Avis.jsx'
 
-export default function Decouvrir({ onCommander, onLivrer }) {
+export default function Decouvrir({ onCommander, onLivrer, estLivreur }) {
   const [plats, setPlats] = useState(null)
   const [erreur, setErreur] = useState('')
   const [filtre, setFiltre] = useState('')
@@ -76,7 +76,7 @@ export default function Decouvrir({ onCommander, onLivrer }) {
           </div>
         ))}
       </div>
-      {onLivrer && <button className="lien" style={{ alignSelf: 'center', marginTop: 6 }} onClick={onLivrer}>Tu veux livrer pour BeeCook ? Deviens livreur</button>}
+      {onLivrer && <button className="lien" style={{ alignSelf: 'center', marginTop: 6 }} onClick={onLivrer}>{estLivreur ? 'Ouvrir mon appli livreur' : 'Tu veux livrer pour BeeCook ? Deviens livreur'}</button>}
     </>
   )
 }

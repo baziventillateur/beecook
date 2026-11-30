@@ -209,7 +209,7 @@ export default function AdminLivraison() {
       />
       </div>
       <p className="muted">
-        Lien d’inscription livreur : <a href="./?onglet=livrer" target="_blank" rel="noreferrer">{new URL('./?onglet=livrer', window.location.href).href}</a>
+        Appli livreur (à partager aux livreurs) : <a href="./livreur/" target="_blank" rel="noreferrer">{new URL('./livreur/', window.location.href).href}</a>
       </p>
     </>
   )

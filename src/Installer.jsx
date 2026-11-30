@@ -12,39 +12,47 @@ const dejaInstallee = () =>
   window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true
 const estIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent)
 
+// L'appli livreur (livreur/) s'installe à part : ses propres textes, son icône et son choix « masquer ».
+const LIVREUR = /\/livreur\//.test(location.pathname)
+const CLE = LIVREUR ? 'beecook-livreur-installer-masque' : 'beecook-installer-masque'
+
 // Proposition d'installer l'appli sur l'écran d'accueil (Android : bouton ; iPhone : explication).
-export default function Installer() {
-  const [invite, setInvite] = useState(null)
-  const [masque, setMasque] = useState(() => lire('beecook-installer-masque') === '1' || dejaInstallee())
+// toujours : affichée même si on l'avait masquée (étape d'installation des premiers pas).
+export default function Installer({ toujours = false }) {
+  const [invite, setInvite] = useState(() => window.__beecookInvite || null)
+  const [masque, setMasque] = useState(() => (!toujours && lire(CLE) === '1') || dejaInstallee())
 
   useEffect(() => {
-    const capter = (e) => { e.preventDefault(); setInvite(e) }
+    const capter = (e) => { e.preventDefault(); window.__beecookInvite = e; setInvite(e) }
     window.addEventListener('beforeinstallprompt', capter)
     return () => window.removeEventListener('beforeinstallprompt', capter)
   }, [])
 
-  if (masque || (!invite && !estIos())) return null
+  if (dejaInstallee() && toujours) return <div className="bandeau info">Appli déjà installée ✓</div>
+  if (masque || (!invite && !estIos())) {
+    return toujours ? <p className="muted">Ouvre cette page sur ton téléphone pour installer l’appli.</p> : null
+  }
 
   function fermer() {
-    ecrire('beecook-installer-masque', '1')
+    ecrire(CLE, '1')
     setMasque(true)
   }
 
   return (
     <div className="bandeau sombre" style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-      <img src={`${RACINE}icon-192.png`} alt="" style={{ width: 34, height: 34, borderRadius: 8 }} />
+      <img src={LIVREUR ? './icon-192.png' : `${RACINE}icon-192.png`} alt="" style={{ width: 34, height: 34, borderRadius: 8 }} />
       <div style={{ flex: 1 }}>
-        <b>Installe BeeCook sur ton téléphone</b>
+        <b>{LIVREUR ? 'Installe l’appli livreur sur ton téléphone' : 'Installe BeeCook sur ton téléphone'}</b>
         <div style={{ color: '#cfcfd6' }}>
           {invite ? 'Accès en un geste, comme une appli.' : 'Touche Partager, puis « Sur l’écran d’accueil ».'}
         </div>
       </div>
       {invite && (
-        <button className="btn miel petit" onClick={async () => { invite.prompt(); await invite.userChoice; fermer() }}>
+        <button className="btn miel petit" onClick={async () => { invite.prompt(); await invite.userChoice; window.__beecookInvite = null; fermer() }}>
           Installer
         </button>
       )}
-      <button className="lien" style={{ color: '#cfcfd6' }} onClick={fermer} aria-label="Masquer">✕</button>
+      {!toujours && <button className="lien" style={{ color: '#cfcfd6' }} onClick={fermer} aria-label="Masquer">✕</button>}
     </div>
   )
 }

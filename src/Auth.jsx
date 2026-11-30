@@ -4,7 +4,7 @@ import { RACINE } from './chemins.js'
 
 // Connexion sans mot de passe : un code est envoyé par e-mail (comme le secours de covoitgo).
 // Props facultatives : la page de lancement remplace l'introduction et le texte du bouton.
-export default function Auth({ intro, bouton = 'Recevoir mon code', bas }) {
+export default function Auth({ intro, bouton = 'Recevoir mon code', bas, sansCadre = false }) {
   const [etape, setEtape] = useState('email')
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
@@ -34,8 +34,10 @@ export default function Auth({ intro, bouton = 'Recevoir mon code', bas }) {
     if (error) setMessage('Code incorrect ou expiré. Vérifie-le ou demande-en un nouveau.')
   }
 
+  // sansCadre : le formulaire seul, à placer dans une autre page (landing de l'appli livreur).
+  const Cadre = sansCadre ? 'div' : 'main'
   return (
-    <main className="ecran-centre">
+    <Cadre className={sansCadre ? 'connexion' : 'ecran-centre'}>
       {intro || (
         <>
           <img src={`${RACINE}logo.png`} alt="BeeCook" style={{ height: 56, alignSelf: 'flex-start', filter: 'drop-shadow(0 4px 6px rgba(10,10,14,.25))' }} />
@@ -66,6 +68,6 @@ export default function Auth({ intro, bouton = 'Recevoir mon code', bas }) {
       )}
       {message && <div className="bandeau alerte">{message}</div>}
       {bas || <p className="muted" style={{ marginTop: 'auto' }}>Tu cuisines ? Après connexion, va dans l’onglet « Cuisiner » pour créer ton profil.</p>}
-    </main>
+    </Cadre>
   )
 }

@@ -61,7 +61,13 @@ Deno.serve(async (req) => {
   if (!abonnements?.length) return json({ ok: true, sent: 0 });
 
   const vapid = await cles();
-  const payload = JSON.stringify({ title: n.titre, body: n.corps, tag: `n${id}`, url: `${APP_URL}?onglet=${n.onglet}` });
+  // Les notifications de courses ouvrent l'appli livreur (installée à part), les autres l'appli BeeCook.
+  const livreur = n.onglet === 'livrer';
+  const payload = JSON.stringify({
+    title: n.titre, body: n.corps, tag: `n${id}`,
+    url: livreur ? `${APP_URL}livreur/` : `${APP_URL}?onglet=${n.onglet}`,
+    icon: livreur ? 'livreur/icon-192.png' : 'icon-192.png',
+  });
   let sent = 0;
   await Promise.all(abonnements.map(async (s) => {
     let host = '';

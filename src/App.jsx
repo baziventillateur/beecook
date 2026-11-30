@@ -7,10 +7,13 @@ import Commandes from './Commandes.jsx'
 import Cuisiner from './Cuisiner.jsx'
 import Admin from './Admin.jsx'
 import Cloche from './Cloche.jsx'
-import Livrer from './Livrer.jsx'
 import { NotationsEnAttente } from './Avis.jsx'
 
-const ONGLETS = ['decouvrir', 'commandes', 'cuisiner', 'livrer', 'admin']
+const ONGLETS = ['decouvrir', 'commandes', 'cuisiner', 'admin']
+
+// L'espace livreur est une appli à part (livreur/), installée séparément.
+const APPLI_LIVREUR = './livreur/'
+if (/[?&]onglet=livrer\b/.test(window.location.search)) window.location.replace(APPLI_LIVREUR)
 
 // Onglet demandé par un lien de notification (?onglet=commandes).
 function ongletDepuisUrl(url = window.location.href) {
@@ -28,7 +31,6 @@ const ICONES = {
   decouvrir: <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
   commandes: <path d="M6 3h12l1 18H5zM9 7a3 3 0 0 0 6 0" />,
   cuisiner: <path d="M6 14a4 4 0 1 1 2-7.5A4 4 0 0 1 16 6.5 4 4 0 1 1 18 14v6H6zM6 17h12" />,
-  livrer: <path d="M5 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0M15 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0M9 17h6M3 13h8l2-5h4l2 5M13 8V5h3" />,
   admin: <path d="M4 20V10M10 20V4M16 20v-8M22 20H2" />,
 }
 
@@ -85,6 +87,7 @@ function Espace({ user }) {
     const message = (e) => {
       if (e.data?.type !== 'ouvrir') return
       const o = ongletDepuisUrl(e.data.url)
+      if (/\/livreur\//.test(e.data.url || '')) return
       if (o) aller(o)
     }
     navigator.serviceWorker?.addEventListener('message', message)
@@ -124,7 +127,6 @@ function Espace({ user }) {
   }
 
   const onglets = [['decouvrir', 'Découvrir'], ['commandes', 'Commandes'], ['cuisiner', 'Cuisiner']]
-  if (estLivreur || onglet === 'livrer') onglets.push(['livrer', 'Livrer'])
   if (admin) onglets.push(['admin', 'Admin'])
 
   return (
@@ -136,7 +138,7 @@ function Espace({ user }) {
           <span className="version">v{__VERSION__}</span>
         </div>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          <Cloche user={user} onAller={(o) => aller(ONGLETS.includes(o) ? o : 'commandes')} />
+          <Cloche user={user} onAller={(o) => (o === 'livrer' ? window.location.assign(APPLI_LIVREUR) : aller(ONGLETS.includes(o) ? o : 'commandes'))} />
           <button className="btn clair petit" onClick={() => supabase.auth.signOut()}>Déconnexion</button>
         </div>
       </header>
@@ -160,13 +162,12 @@ function Espace({ user }) {
             <b>Commande enregistrée.</b> {confirmation === 'livraison' ? 'On cherche ton livreur : le suivi s’affiche dans ta commande.' : 'L’adresse de retrait est dans ta commande ; touche 💬 pour convenir de l’heure.'}
           </div>
         )}
-        {onglet === 'decouvrir' && !plat && <Decouvrir onCommander={(p) => { setPlat(p); setConfirmation(null); window.scrollTo(0, 0) }} onLivrer={estLivreur ? null : () => aller('livrer')} />}
+        {onglet === 'decouvrir' && !plat && <Decouvrir onCommander={(p) => { setPlat(p); setConfirmation(null); window.scrollTo(0, 0) }} estLivreur={estLivreur} onLivrer={() => window.location.assign(APPLI_LIVREUR)} />}
         {onglet === 'decouvrir' && plat && (
           <Commander plat={plat} user={user} onRetour={() => setPlat(null)} onFait={(mode) => { setPlat(null); setConfirmation(mode || 'retrait'); setOnglet('commandes') }} />
         )}
         {onglet === 'commandes' && <Commandes key={retourPaiement || "c"} user={user} estCuisiniere={estCuisiniere} />}
         {onglet === 'cuisiner' && <Cuisiner key={retourBoutique || 'c'} user={user} retourBoutique={retourBoutique} onProfilChange={(p) => setEstCuisiniere(!!p)} />}
-        {onglet === 'livrer' && <Livrer />}
         {onglet === 'admin' && admin && <Admin />}
       </main>
       <NotationsEnAttente actif={!plat} />

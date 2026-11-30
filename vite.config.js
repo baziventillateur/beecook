@@ -14,19 +14,27 @@ function version() {
   }
 }
 
-// La page de lancement est dans un sous-dossier : le manifeste est un niveau au-dessus,
-// et l'appli y est enregistrée à la main (lancement.jsx) avec le bon chemin.
-function cheminsLancement() {
+// Pages en sous-dossier :
+//  - lancement/ : utilise le manifeste de l'appli, un niveau au-dessus ;
+//  - livreur/ : appli à part (son propre manifeste, ses icônes, son installation), dans public/livreur/.
+// Dans les deux cas le service worker est enregistré à la main (lancement.jsx, livreur.jsx) avec le bon chemin.
+function cheminsSousDossiers() {
   return {
-    name: 'beecook-chemins-lancement',
+    name: 'beecook-chemins-sous-dossiers',
     enforce: 'post',
     transformIndexHtml: {
       order: 'post',
       handler(html, ctx) {
-        if (!ctx.filename.replace(/\\/g, '/').includes('/lancement/')) return html
+        const fichier = ctx.filename.replace(/\\/g, '/')
+        if (fichier.includes('/lancement/')) {
+          return html
+            .replace('href="./manifest.webmanifest"', 'href="../manifest.webmanifest"')
+            .replace(/<script id="vite-plugin-pwa:register-sw"[^>]*><\/script>/, '')
+        }
+        if (fichier.includes('/livreur/')) {
+          return html.replace(/<script id="vite-plugin-pwa:register-sw"[^>]*><\/script>/, '')
+        }
         return html
-          .replace('href="./manifest.webmanifest"', 'href="../manifest.webmanifest"')
-          .replace(/<script id="vite-plugin-pwa:register-sw"[^>]*><\/script>/, '')
       },
     },
   }
@@ -36,12 +44,13 @@ export default defineConfig({
   // Chemins relatifs : l'appli marche sous baziventillateur.github.io/beecook/ comme sur un domaine à elle.
   base: './',
   define: { __VERSION__: JSON.stringify(version()) },
-  // Deux pages : l'appli (index.html) et la page de lancement à côté (lancement/index.html).
+  // Trois pages : l'appli (index.html), la page de lancement (lancement/) et l'appli livreur (livreur/).
   build: {
     rollupOptions: {
       input: {
         appli: fileURLToPath(new URL('./index.html', import.meta.url)),
         lancement: fileURLToPath(new URL('./lancement/index.html', import.meta.url)),
+        livreur: fileURLToPath(new URL('./livreur/index.html', import.meta.url)),
       },
     },
   },
@@ -54,7 +63,7 @@ export default defineConfig({
         // Réception des notifications push (fichier public/push-sw.js).
         importScripts: ['push-sw.js'],
         // La page de lancement est une vraie page à part : le service worker ne doit pas la remplacer par l'appli.
-        navigateFallbackDenylist: [/\/lancement\//],
+        navigateFallbackDenylist: [/\/lancement\//, /\/livreur\//],
         ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^p$/, /^onglet$/],
         // Les photos des plats sont gardées dans le cache du téléphone : elles ne sont téléchargées qu'une fois.
         runtimeCaching: [
@@ -86,6 +95,6 @@ export default defineConfig({
         ],
       },
     }),
-    cheminsLancement(),
+    cheminsSousDossiers(),
   ],
 })
