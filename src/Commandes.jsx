@@ -3,6 +3,7 @@ import { supabase, euros, dateFr, messageErreur, chargerConfig, paiement, heureD
 import Conversation from './Conversation.jsx'
 import { Noter, ModaleNotation, Note } from './Avis.jsx'
 import SuiviAnime, { useSuiviRepas } from './SuiviAnime.jsx'
+import { useSuiviDirect } from './direct.js'
 
 const STATUTS = {
   en_attente: ['En attente', 'gris'],
@@ -59,8 +60,12 @@ function SuiviLivraison({ l, cuisiniere }) {
 }
 
 // Suivi animé d'une commande (livraison ou retrait), avec l'appel au livreur une fois trouvé.
-function SuiviCommande({ c, l }) {
-  const suivi = useSuiviRepas(c, l)
+// En direct tant que la livraison n'est pas terminée : position du livreur, heure d'arrivée, état.
+const LIVRAISON_FINIE = ['livree', 'annulee', 'echec']
+function SuiviCommande({ c, l, onStatut }) {
+  const actif = c.mode === 'livraison' && l?.suivi_jeton && !LIVRAISON_FINIE.includes(l.statut) && c.statut !== 'annulee'
+  const direct = useSuiviDirect(actif ? l.suivi_jeton : null, onStatut)
+  const suivi = useSuiviRepas(c, l, direct)
   if (!suivi) return null
   return (
     <SuiviAnime {...suivi} enfants={(l?.coursier_tel || l?.suivi_url) && (
@@ -178,7 +183,8 @@ export default function Commandes({ user, estCuisiniere }) {
   useEffect(() => {
     if (conversation) return
     charger()
-    const minuteur = setInterval(charger, 30 * 1000)
+    // Filet de sécurité ; le suivi des livraisons, lui, se met à jour en direct.
+    const minuteur = setInterval(charger, 60 * 1000)
     return () => clearInterval(minuteur)
   }, [user.id, estCuisiniere, conversation])
 
@@ -297,7 +303,7 @@ export default function Commandes({ user, estCuisiniere }) {
                 )}
               </div>
               {EN_COURS.includes(c.statut) && !(c.statut === 'en_attente' && config.paiement_actif) && (
-                <div style={{ width: '100%' }}><SuiviCommande c={c} l={suivis[c.id]} /></div>
+                <div style={{ width: '100%' }}><SuiviCommande c={c} l={suivis[c.id]} onStatut={charger} /></div>
               )}
               {c.mode === 'retrait' && (c.statut === 'payee' || c.statut === 'prete' || (c.statut === 'en_attente' && !config.paiement_actif)) && (
                 <AdresseRetrait commandeId={c.id} />

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase, messageErreur, paiement, euros } from './supabase.js'
 import ChampAdresse from './ChampAdresse.jsx'
 import SuiviAnime, { useSuiviColis, heureCourte } from './SuiviAnime.jsx'
+import { useSuiviDirect } from './direct.js'
 import Icone from './IconesLivreur.jsx'
 
 // Envoyer un colis : un livreur BeeCook le récupère et le livre (option rangée dans les réglages).
@@ -227,11 +228,12 @@ function NouvelEnvoi({ tarifs, onCree, onAnnuler }) {
 
 // Un envoi : le suivi animé, le code de remise, les actions.
 export function CarteColis({ c, onRecharger }) {
-  const suivi = useSuiviColis(c)
+  const actif = ['proposee', 'acceptee', 'recuperee'].includes(c.statut)
+  const direct = useSuiviDirect(actif ? c.suivi_jeton : null, onRecharger)
+  const suivi = useSuiviColis(c, direct)
   const [occupe, setOccupe] = useState(false)
   const [message, setMessage] = useState('')
   const lien = `${window.location.origin}${window.location.pathname}?suivi=${c.suivi_jeton}`
-  const actif = ['proposee', 'acceptee', 'recuperee'].includes(c.statut)
 
   async function partager() {
     const texte = `Suis ton colis BeeCook : ${lien}`
@@ -295,7 +297,8 @@ export default function Colis({ retour, onRetour }) {
   useEffect(() => {
     supabase.rpc('colis_tarifs').then(({ data }) => setTarifs(data || null))
     charger()
-    const minuteur = setInterval(charger, 20000)
+    // Filet de sécurité : chaque envoi en cours se met à jour en direct et recharge la liste quand son état change.
+    const minuteur = setInterval(charger, 60000)
     return () => clearInterval(minuteur)
   }, [])
   useEffect(() => { setInfo(retour || '') }, [retour])
@@ -351,13 +354,15 @@ export default function Colis({ retour, onRetour }) {
 // Page publique du destinataire (?suivi=…) : l'avancement, sans adresse ni téléphone.
 export function SuiviPublic({ jeton }) {
   const [c, setC] = useState(undefined)
+  const charger = () => supabase.rpc('colis_suivi', { p_jeton: jeton }).then(({ data }) => setC(data || null))
   useEffect(() => {
-    const charger = () => supabase.rpc('colis_suivi', { p_jeton: jeton }).then(({ data }) => setC(data || null))
     charger()
-    const minuteur = setInterval(charger, 20000)
+    const minuteur = setInterval(charger, 60000)
     return () => clearInterval(minuteur)
   }, [jeton])
-  const suivi = useSuiviColis(c ? { ...c, dest_nom: c.dest_prenom || '' } : null)
+  const actif = c && ['proposee', 'acceptee', 'recuperee'].includes(c.statut)
+  const direct = useSuiviDirect(actif ? jeton : null, charger)
+  const suivi = useSuiviColis(c ? { ...c, dest_nom: c.dest_prenom || '' } : null, direct)
   return (
     <div className="appli appli-seule">
       <header className="entete" style={{ position: 'sticky' }}>

@@ -8,6 +8,7 @@ import DossierLivreur, { ecranAReprendre, avancement } from './DossierLivreur.js
 import AccueilLivreur from './AccueilLivreur.jsx'
 import { FournisseurLangue, useLangue, ChoixLangue } from './langue.jsx'
 import Icone from './IconesLivreur.jsx'
+import { usePartagePosition } from './direct.js'
 
 /* global __VERSION__ */
 
@@ -78,6 +79,9 @@ function Espace({ user }) {
   const [dossier, setDossier] = useState(RETOUR_STRIPE ? 'paiement' : null)
   const [pause, setPause] = useState(false)
   const [premiersPas, setPremiersPas] = useState(false)
+  // Pendant une course (repas ou colis), la position est partagée avec le client ; sinon, rien n'est envoyé.
+  const enCoursNb = donnees ? donnees.miennes.filter((c) => ['acceptee', 'recuperee'].includes(c.statut)).length + (donnees.colis?.miens?.length || 0) : 0
+  const partage = usePartagePosition(enCoursNb > 0)
 
   useEffect(() => {
     const message = (e) => { if (e.data?.type === 'ouvrir') { charger(); setOnglet('encours') } }
@@ -214,6 +218,7 @@ function Espace({ user }) {
               )}
             </div>
             {v.statut === 'valide' && !v.disponible && <p className="muted">{t('passer_disponible')}</p>}
+            {enCoursNb > 0 && partage.etat !== 'actif' && <PartagePosition partage={partage} />}
             {enCours.length > 0 && (
               <button className="bandeau sombre" style={{ border: 0, textAlign: 'start', cursor: 'pointer' }} onClick={() => aller('encours')}>
                 <b style={{ color: 'var(--miel)' }}>{t('courses_en_cours_nb', { n: enCours.length })}</b> · {t('voir_adresses')}
@@ -241,6 +246,7 @@ function Espace({ user }) {
         {onglet === 'encours' && (
           <>
             <h1>{t('onglet_encours')}</h1>
+            {enCoursNb > 0 && <PartagePosition partage={partage} />}
             {enCours.length === 0 && <div className="carte vide-course"><Icone nom="scooter" taille={28} /><b>{t('aucune_en_cours')}</b><p className="muted">{t('aucune_en_cours_texte')}</p></div>}
             <div className="grille-2">
               {donnees.miennes.map((c) => <CourseEnCours key={c.commande_id} c={c} occupe={occupe} agir={agir} />)}
@@ -311,3 +317,23 @@ function Espace({ user }) {
   )
 }
 
+
+// Bandeau du partage de position pendant une course.
+function PartagePosition({ partage }) {
+  const { t, heure } = useLangue()
+  const { etat, derniere, autoriser } = partage
+  if (etat === 'off') return null
+  const ok = etat === 'actif'
+  const titre = ok ? t('pos_actif') : etat === 'refuse' ? t('pos_refuse') : etat === 'indispo' ? t('pos_indispo') : t('pos_demande')
+  const aide = ok ? t('pos_actif_aide') : etat === 'refuse' ? t('pos_refuse_aide') : etat === 'indispo' ? t('pos_indispo_aide') : t('pos_demande_aide')
+  return (
+    <div className={`partage-pos ${ok ? '' : 'attention'}`} role="status">
+      <span className="point" />
+      <div>
+        <b>{titre}</b>
+        <span>{aide}{ok && derniere ? ` · ${t('pos_maj', { heure: heure(derniere.toISOString()) })}` : ''}</span>
+      </div>
+      {(etat === 'demande' || etat === 'indispo') && <button className="btn petit" onClick={autoriser}>{t('pos_autoriser')}</button>}
+    </div>
+  )
+}

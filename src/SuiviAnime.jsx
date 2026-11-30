@@ -1,8 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Icone from './IconesLivreur.jsx'
+import { distanceKm } from './direct.js'
 
-// Suivi animé d'une livraison (repas ou colis), dans l'esprit du suivi de trajet de CovoitGo :
-// pas de GPS, le véhicule avance selon l'étape validée par le livreur et le temps écoulé depuis.
+// Suivi animé d'une livraison (repas ou colis), dans l'esprit du suivi de trajet de CovoitGo.
+// Avec la position réelle du livreur (son appli ouverte), le véhicule avance selon la distance restante et
+// l'heure d'arrivée vient du calcul avec la circulation ; sinon, estimation selon l'étape et le temps écoulé.
 const ROUTE = 'M58 86 C 112 86, 122 42, 172 50 S 246 84, 292 44'
 const APPROCHE = 'M14 104 C 26 100, 40 94, 58 86'
 const VEHICULES = { velo: 'velo', scooter: 'scooter', voiture: 'voiture', pied: 'pied' }
@@ -130,17 +132,45 @@ function SceneCuisine({ actuelle }) {
   )
 }
 
-// Composant affiché : la scène, la phrase d'état, puis les étapes avec leurs heures.
-export default function SuiviAnime({ titre, phase, progres = 0, vehicule, depart, arrivee, iconeDepart = 'maison', legende, sousLegende, etapes, actuelle, annule, enfants }) {
+// Une valeur qui change (heure, minutes, phrase) glisse en place ; le reste de l'écran ne bouge pas.
+export function Valeur({ children, className = '' }) {
+  return <span key={String(children)} className={`valeur-anim ${className}`}>{children}</span>
+}
+
+const CarteDirect = lazy(() => import('./CarteDirect.jsx'))
+
+// Composant affiché : la scène (ou la vraie carte), la phrase d'état, puis les étapes avec leurs heures.
+export default function SuiviAnime({ titre, phase, progres = 0, vehicule, depart, arrivee, iconeDepart = 'maison', legende, sousLegende,
+  etapes, actuelle, annule, enfants, badges, eta, carte }) {
+  const [surCarte, setSurCarte] = useState(false)
+  const carteDispo = !!carte?.pos?.lat && !!carte?.dest && phase === 'route'
+  const montrerCarte = surCarte && carteDispo
   return (
     <div className={`suivi ${annule ? 'annule' : ''}`}>
       {titre && <div className="suivi-titre">{titre}</div>}
       {!annule && (phase === 'cuisine-seule'
         ? <SceneCuisine actuelle={actuelle} />
-        : <Scene phase={phase} progres={progres} vehicule={vehicule} depart={depart} arrivee={arrivee} iconeDepart={iconeDepart} />)}
+        : montrerCarte
+          ? <Suspense fallback={<div className="carte-direct" />}><CarteDirect pos={carte.pos} dep={carte.dep} dest={carte.dest} /></Suspense>
+          : <Scene phase={phase} progres={progres} vehicule={vehicule} depart={depart} arrivee={arrivee} iconeDepart={iconeDepart} />)}
+      {!annule && (badges?.length > 0 || carteDispo) && (
+        <div className="suivi-badges">
+          {badges?.map((b) => <span key={b.ton} className={`suivi-badge ${b.ton}`}><i /><Valeur>{b.texte}</Valeur></span>)}
+          {carteDispo && (
+            <button type="button" className="suivi-bascule" onClick={() => setSurCarte(!surCarte)}>
+              <Icone nom={surCarte ? 'scooter' : 'carte'} taille={14} /> {surCarte ? 'Vue animée' : 'Voir sur la carte'}
+            </button>
+          )}
+        </div>
+      )}
       <div className="suivi-legende" aria-live="polite">
         {(phase === 'recherche' || phase === 'cuisine' || (phase === 'cuisine-seule' && actuelle < 3)) && !annule && <span className="suivi-rond" />}
-        <div><b>{legende}</b>{sousLegende && <span>{sousLegende}</span>}</div>
+        <div><b><Valeur>{legende}</Valeur></b>{sousLegende && <span><Valeur>{sousLegende}</Valeur></span>}</div>
+        {eta && !annule && (
+          <div className="suivi-eta" title={`Arrivée vers ${eta.heure}`}>
+            <b><Valeur>{eta.minutes}</Valeur></b><small>min</small>
+          </div>
+        )}
       </div>
       {enfants}
       {etapes && !annule && (
@@ -152,7 +182,7 @@ export default function SuiviAnime({ titre, phase, progres = 0, vehicule, depart
                 <span className="suivi-puce">{etat === 'faite' ? <Icone nom="check" taille={12} epaisseur={3.2} /> : <i />}</span>
                 <div>
                   <b>{e.titre}</b>
-                  {e.detail && <span>{e.detail}</span>}
+                  {e.detail && <span><Valeur>{e.detail}</Valeur></span>}
                 </div>
                 {e.heure && <time>{heureCourte(e.heure)}</time>}
               </li>
@@ -165,41 +195,119 @@ export default function SuiviAnime({ titre, phase, progres = 0, vehicule, depart
 }
 
 const NOMS_VEHICULES = { velo: 'à vélo', scooter: 'en scooter', voiture: 'en voiture', pied: 'à pied' }
+const MARGE_RETRAIT = 3
+const plus = (iso, minutes) => new Date(new Date(iso).getTime() + minutes * 60000)
+const km = (x) => `${String(Math.round(x * 10) / 10).replace('.', ',')} km`
 
-// Colis : étapes et position du véhicule à partir de l'envoi.
-export function useSuiviColis(c) {
-  const maintenant = useMaintenant()
-  if (!c) return null
-  const qui = c.livreur_prenom ? `${c.livreur_prenom}${c.livreur_vehicule ? ` · ${NOMS_VEHICULES[c.livreur_vehicule] || ''}` : ''}` : null
+// Le statut le plus avancé entre la liste (rechargée de temps en temps) et le direct (relu toutes les 10 à 30 s).
+const RANG_COLIS = { attente_paiement: 0, proposee: 1, acceptee: 2, recuperee: 3, livree: 4, annulee: 5 }
+const RANG_LIVRAISON = { attente_paiement: 0, proposee: 1, externe_demandee: 2, externe: 2, acceptee: 2, recuperee: 3, livree: 4, echec: 5, annulee: 5 }
+const RANG_COMMANDE = { en_attente: 0, payee: 1, prete: 2, livree: 3, annulee: 4 }
+const lePlusAvance = (rangs, a, b) => (b && (rangs[b] ?? -1) > (rangs[a] ?? -1) ? b : a)
+
+// Ce que le direct ajoute : progression réelle, heure d'arrivée (avec la circulation), badges.
+function enDirect(direct, phase, { retrait_at, recuperee_at, dureeEstimee }, kmMax) {
+  const maintenant = Date.now()
+  const d = direct?.d
+  const t = direct?.trajet && d && direct.trajet.phase === d.phase ? direct.trajet : null
+  const pos = direct?.pos
+  const r = { progres: null, arrivee: null, retrait: null, kmRetrait: null }
+  if (phase === 'approche') {
+    if (pos?.km_retrait != null) {
+      kmMax.current = Math.max(kmMax.current, Number(pos.km_retrait), 0.8)
+      r.kmRetrait = Number(pos.km_retrait)
+      r.progres = borne(1 - r.kmRetrait / kmMax.current, 0.08, 0.95)
+    }
+    if (t?.gps) {
+      r.arrivee = plus(t.calcule_at, t.minutes)
+      if (t.retrait_min != null) r.retrait = plus(t.calcule_at, t.retrait_min)
+    } else if (t) {
+      const debut = Math.max(retrait_at ? new Date(retrait_at).getTime() : maintenant, maintenant)
+      r.arrivee = new Date(debut + (MARGE_RETRAIT + t.minutes) * 60000)
+    }
+  } else if (phase === 'route') {
+    if (pos?.lat != null && d?.dest && d?.dep) {
+      const total = distanceKm(d.dep, d.dest), reste = distanceKm(pos, d.dest)
+      if (total > 0.3) r.progres = borne(1 - reste / total, 0.06, 0.97)
+    } else if (pos) {
+      r.progres = 0.05 // encore tout près du départ
+    }
+    if (t?.gps) r.arrivee = plus(t.calcule_at, t.minutes)
+    else if (recuperee_at) r.arrivee = plus(recuperee_at, t ? t.minutes : dureeEstimee)
+    if (r.progres == null && recuperee_at && r.arrivee) {
+      const debut = new Date(recuperee_at).getTime()
+      r.progres = borne((maintenant - debut) / Math.max(60000, r.arrivee.getTime() - debut), 0.04, 0.94)
+    }
+  } else if (phase === 'attente' && t && retrait_at) {
+    r.arrivee = plus(retrait_at, MARGE_RETRAIT + t.minutes)
+  }
+  if (r.arrivee && r.arrivee.getTime() < maintenant + 60000 && phase === 'route') r.arrivee = new Date(maintenant + 60000)
+
+  const badges = []
+  if (phase === 'approche' || phase === 'route') {
+    badges.push(direct?.enDirect ? { ton: 'direct', texte: 'En direct' } : { ton: 'estime', texte: 'Estimation' })
+  }
+  if (t?.source === 'tomtom' && t.retard_min != null && phase !== 'attente') {
+    badges.push(t.retard_min < 3 ? { ton: 'fluide', texte: 'Trafic fluide' } : { ton: t.retard_min >= 12 ? 'charge' : 'lent', texte: `Trafic +${t.retard_min} min` })
+  }
+  const eta = r.arrivee && (phase === 'route' || phase === 'approche')
+    ? { minutes: Math.max(1, Math.round((r.arrivee.getTime() - maintenant) / 60000)), heure: heureCourte(r.arrivee.toISOString()) }
+    : null
+  const carte = d ? { pos, dep: d.dep, dest: d.dest } : null
+  return { ...r, badges, eta, carte }
+}
+
+// Colis : étapes et position du véhicule à partir de l'envoi, affinées par le direct.
+export function useSuiviColis(c0, direct) {
+  useMaintenant()
+  const kmMax = useRef(0)
+  if (!c0) return null
+  const d = direct?.d?.type === 'colis' ? direct.d : null
+  const statut = lePlusAvance(RANG_COLIS, c0.statut, d?.statut)
+  const c = { ...c0, statut, recuperee_at: c0.recuperee_at || d?.recuperee_at, livree_at: c0.livree_at || d?.livree_at }
+  const vehicule = c.livreur_vehicule || d?.vehicule
+  const qui = c.livreur_prenom ? `${c.livreur_prenom}${vehicule ? ` · ${NOMS_VEHICULES[vehicule] || ''}` : ''}` : null
+  const duree = Math.max(12, Number(c.distance_km || 5) * (vehicule === 'voiture' ? 3 : 3.6))
+  const phaseDirecte = { acceptee: 'approche', recuperee: 'route', proposee: 'attente' }[statut]
+  const x = enDirect(direct, phaseDirecte, { retrait_at: c.retrait_at, recuperee_at: c.recuperee_at, dureeEstimee: duree }, kmMax)
+  const heureRetrait = heureCourte(x.retrait ? x.retrait.toISOString() : c.retrait_at)
   const etapes = [
     { titre: 'Envoi payé', heure: c.paye_at },
-    { titre: 'Livreur trouvé', detail: c.acceptee_at ? qui : 'On prévient les livreurs autour de toi', heure: c.acceptee_at },
-    { titre: 'Colis récupéré', detail: c.recuperee_at ? null : `Retrait prévu vers ${heureCourte(c.retrait_at)}`, heure: c.recuperee_at },
-    { titre: 'Colis livré', heure: c.livree_at },
+    { titre: 'Livreur trouvé', detail: c.acceptee_at || statut !== 'proposee' ? qui : 'On prévient les livreurs autour de toi', heure: c.acceptee_at },
+    { titre: 'Colis récupéré', detail: c.recuperee_at ? null : `Retrait ${x.retrait ? '' : 'prévu '}vers ${heureRetrait}`, heure: c.recuperee_at },
+    { titre: 'Colis livré', detail: x.arrivee && statut !== 'livree' ? `Vers ${heureCourte(x.arrivee.toISOString())}` : null, heure: c.livree_at },
   ]
-  const base = { etapes, depart: c.dep_ville, arrivee: c.dest_ville, iconeDepart: 'colis', vehicule: c.livreur_vehicule }
-  if (c.statut === 'annulee') return { ...base, phase: 'annule', annule: true, actuelle: 0, legende: 'Envoi annulé', sousLegende: c.remboursement_statut === 'rembourse' ? 'Tu as été remboursé.' : c.paye_at ? 'Le remboursement est en cours.' : null }
-  if (c.statut === 'attente_paiement') return { ...base, phase: 'attente', actuelle: 0, legende: 'En attente de paiement', sousLegende: 'Paie pour que les livreurs soient prévenus.' }
-  if (c.statut === 'proposee') return { ...base, phase: 'recherche', actuelle: 1, legende: 'On cherche un livreur', sousLegende: `Retrait prévu vers ${heureCourte(c.retrait_at)}` }
-  if (c.statut === 'acceptee') {
-    const reste = (new Date(c.retrait_at).getTime() - maintenant) / 60000
-    return { ...base, phase: 'approche', progres: borne(1 - reste / 40, 0.15, 0.92), actuelle: 2,
-      legende: `${c.livreur_prenom || 'Ton livreur'} arrive pour récupérer le colis`, sousLegende: `Retrait prévu vers ${heureCourte(c.retrait_at)}` }
+  const base = { etapes, depart: c.dep_ville, arrivee: c.dest_ville, iconeDepart: 'colis', vehicule }
+
+  if (statut === 'annulee') return { ...base, phase: 'annule', annule: true, actuelle: 0, legende: 'Envoi annulé', sousLegende: c.remboursement_statut === 'rembourse' ? 'Tu as été remboursé.' : c.paye_at ? 'Le remboursement est en cours.' : null }
+  if (statut === 'attente_paiement') return { ...base, phase: 'attente', actuelle: 0, legende: 'En attente de paiement', sousLegende: 'Paie pour que les livreurs soient prévenus.' }
+  if (statut === 'proposee') {
+    return { ...base, phase: 'recherche', actuelle: 1, legende: 'On cherche un livreur',
+      sousLegende: `Retrait prévu vers ${heureCourte(c.retrait_at)}${x.arrivee ? ` · livraison vers ${heureCourte(x.arrivee.toISOString())}` : ''}` }
   }
-  if (c.statut === 'recuperee') {
-    const duree = Math.max(12, Number(c.distance_km || 5) * (c.livreur_vehicule === 'voiture' ? 3 : 3.6))
-    const depuis = (maintenant - new Date(c.recuperee_at).getTime()) / 60000
-    const arrivee = new Date(new Date(c.recuperee_at).getTime() + duree * 60000).toISOString()
-    return { ...base, phase: 'route', progres: borne(depuis / duree, 0.04, 0.94), actuelle: 3,
-      legende: `Ton colis est en route vers ${c.dest_ville}`, sousLegende: `Arrivée estimée vers ${heureCourte(arrivee)}` }
+  if (statut === 'acceptee') {
+    const reste = (new Date(c.retrait_at).getTime() - Date.now()) / 60000
+    const retrait = x.retrait ? `Retrait vers ${heureCourte(x.retrait.toISOString())}` : `Retrait prévu vers ${heureCourte(c.retrait_at)}`
+    return { ...base, phase: 'approche', progres: x.progres ?? borne(1 - reste / 40, 0.15, 0.92), actuelle: 2, badges: x.badges, eta: x.eta, carte: x.carte,
+      legende: `${c.livreur_prenom || 'Ton livreur'} arrive pour récupérer le colis`,
+      sousLegende: x.kmRetrait != null ? `À ${km(x.kmRetrait)} du point de retrait · ${retrait.toLowerCase()}` : retrait }
+  }
+  if (statut === 'recuperee') {
+    return { ...base, phase: 'route', progres: x.progres ?? 0.05, actuelle: 3, badges: x.badges, eta: x.eta, carte: x.carte,
+      legende: `Ton colis est en route vers ${c.dest_ville}`,
+      sousLegende: x.arrivee ? `Arrivée vers ${heureCourte(x.arrivee.toISOString())}` : null }
   }
   return { ...base, phase: 'arrive', progres: 1, actuelle: 4, legende: 'Colis livré', sousLegende: c.livree_at ? `Remis à ${heureCourte(c.livree_at)}` : null }
 }
 
-// Repas commandé : livraison (route) ou retrait chez la cuisinière (cuisine).
-export function useSuiviRepas(c, l) {
-  const maintenant = useMaintenant()
-  if (!c) return null
+// Repas commandé : livraison (route) ou retrait chez la cuisinière (cuisine), affiné par le direct.
+export function useSuiviRepas(c0, l0, direct) {
+  useMaintenant()
+  const kmMax = useRef(0)
+  if (!c0) return null
+  const d = direct?.d?.type === 'repas' ? direct.d : null
+  const c = { ...c0, statut: lePlusAvance(RANG_COMMANDE, c0.statut, d?.commande) }
+  const l = l0 ? { ...l0, statut: lePlusAvance(RANG_LIVRAISON, l0.statut, d?.statut), recuperee_at: l0.recuperee_at || d?.recuperee_at, livree_at: l0.livree_at || d?.livree_at } : null
   const pret = c.statut === 'prete' || c.statut === 'livree'
   if (c.mode !== 'livraison') {
     const etapes = [
@@ -212,29 +320,39 @@ export function useSuiviRepas(c, l) {
     return { etapes, actuelle, phase: 'cuisine-seule', legende: c.statut === 'livree' ? 'Bon appétit !' : pret ? 'Ton plat est prêt' : c.statut === 'en_attente' ? 'En attente de paiement' : 'Ton plat est en cuisine' }
   }
   const s = l?.statut
+  const vehicule = l?.vehicule || d?.vehicule || 'scooter'
   const etapes = [
     { titre: 'Commande confirmée', heure: c.paye_at },
     { titre: 'En cuisine', detail: pret ? 'Plat prêt ✓' : 'Ta cuisinière prépare ton plat' },
-    { titre: 'Livreur trouvé', detail: l?.coursier_nom ? `${l.coursier_nom.split(' ')[0]}${l.vehicule ? ` · ${NOMS_VEHICULES[l.vehicule]}` : ''}` : 'On prévient les livreurs' },
+    { titre: 'Livreur trouvé', detail: l?.coursier_nom ? `${l.coursier_nom.split(' ')[0]}${vehicule ? ` · ${NOMS_VEHICULES[vehicule]}` : ''}` : 'On prévient les livreurs' },
     { titre: 'En route vers toi', heure: l?.recuperee_at },
     { titre: 'Livré', heure: l?.livree_at },
   ]
   const cible = l?.heure && c.date_retrait ? new Date(`${c.date_retrait}T${String(l.heure).slice(0, 5)}`) : null
-  const base = { etapes, depart: l?.ville_depart || 'Cuisinière', arrivee: l?.ville || 'Chez toi', iconeDepart: 'plat', vehicule: l?.vehicule || 'scooter' }
+  const base = { etapes, depart: l?.ville_depart || 'Cuisinière', arrivee: l?.ville || 'Chez toi', iconeDepart: 'plat', vehicule }
   if (c.statut === 'annulee') return { ...base, phase: 'annule', annule: true, actuelle: 0, legende: 'Commande annulée' }
   if (c.statut === 'livree' || s === 'livree') return { ...base, phase: 'arrive', progres: 1, actuelle: 5, legende: 'Livré · bon appétit !', sousLegende: l?.livree_at ? `Arrivé à ${heureCourte(l.livree_at)}` : null }
+
+  const phaseDirecte = s === 'recuperee' ? 'route' : ['acceptee', 'externe', 'externe_demandee'].includes(s) ? 'approche' : 'attente'
+  const debutRoute = l?.recuperee_at ? new Date(l.recuperee_at).getTime() : Date.now()
+  const dureeEstimee = cible && cible.getTime() > debutRoute + 5 * 60000 ? (cible.getTime() - debutRoute) / 60000 : 25
+  const x = enDirect(direct, phaseDirecte, { retrait_at: l?.retrait_at, recuperee_at: l?.recuperee_at, dureeEstimee }, kmMax)
+
   if (s === 'recuperee') {
-    const debut = new Date(l.recuperee_at).getTime()
-    const fin = cible && cible.getTime() > debut + 5 * 60000 ? cible.getTime() : debut + 25 * 60000
-    return { ...base, phase: 'route', progres: borne((maintenant - debut) / (fin - debut), 0.04, 0.94), actuelle: 3,
-      legende: 'Ton plat est en route', sousLegende: `Arrivée vers ${heureCourte(new Date(fin).toISOString())}` }
+    return { ...base, phase: 'route', progres: x.progres ?? 0.05, actuelle: 3, badges: x.badges, eta: x.eta, carte: x.carte,
+      legende: 'Ton plat est en route', sousLegende: x.arrivee ? `Arrivée vers ${heureCourte(x.arrivee.toISOString())}` : null }
   }
-  if (s === 'acceptee' || s === 'externe' || s === 'externe_demandee') {
-    const reste = l.retrait_at ? (new Date(l.retrait_at).getTime() - maintenant) / 60000 : 30
-    return { ...base, phase: 'approche', progres: borne(1 - reste / 40, 0.15, 0.92), actuelle: 3, pret,
-      legende: `${l.coursier_nom ? l.coursier_nom.split(' ')[0] : 'Ton livreur'} va chercher ton plat`, sousLegende: cible ? `Livraison prévue vers ${heureCourte(cible.toISOString())}` : null }
+  if (phaseDirecte === 'approche') {
+    const reste = l.retrait_at ? (new Date(l.retrait_at).getTime() - Date.now()) / 60000 : 30
+    const prevue = x.arrivee || cible
+    return { ...base, phase: 'approche', progres: x.progres ?? borne(1 - reste / 40, 0.15, 0.92), actuelle: 3, pret, badges: x.badges, eta: x.eta, carte: x.carte,
+      legende: `${l.coursier_nom ? l.coursier_nom.split(' ')[0] : 'Ton livreur'} va chercher ton plat`,
+      sousLegende: x.kmRetrait != null
+        ? `À ${km(x.kmRetrait)} de ta cuisinière${prevue ? ` · livraison vers ${heureCourte(prevue.toISOString())}` : ''}`
+        : prevue ? `Livraison prévue vers ${heureCourte(prevue.toISOString())}` : null }
   }
+  const prevue = x.arrivee || cible
   return { ...base, phase: c.statut === 'en_attente' ? 'attente' : 'cuisine', actuelle: c.statut === 'en_attente' ? 0 : pret ? 2 : 1,
     legende: c.statut === 'en_attente' ? 'En attente de paiement' : pret ? 'Plat prêt · on cherche ton livreur' : 'Ton plat est en cuisine',
-    sousLegende: cible ? `Livraison prévue vers ${heureCourte(cible.toISOString())}` : null }
+    sousLegende: prevue ? `Livraison prévue vers ${heureCourte(prevue.toISOString())}` : null }
 }

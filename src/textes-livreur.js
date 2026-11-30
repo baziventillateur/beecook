@@ -728,6 +728,46 @@ const colis = {
   },
 }
 
+// Partage de la position pendant une course.
+const direct = {
+  fr: {
+    pos_actif: "Position partagée en direct", pos_actif_aide: "Le client voit où tu es. Garde l’appli ouverte pendant la course.",
+    pos_demande: "Autorise ta position", pos_demande_aide: "Le client pourra suivre la livraison en direct.",
+    pos_refuse: "Position bloquée", pos_refuse_aide: "Active la localisation pour BeeCook dans les réglages du téléphone. Sans ça, le client voit une estimation.",
+    pos_indispo: "Position introuvable", pos_indispo_aide: "Le client voit une estimation. Vérifie que la localisation du téléphone est activée.",
+    pos_autoriser: "Autoriser", pos_maj: "Mise à jour {heure}",
+  },
+  en: {
+    pos_actif: "Live location shared", pos_actif_aide: "The customer sees where you are. Keep the app open during the delivery.",
+    pos_demande: "Allow your location", pos_demande_aide: "The customer can follow the delivery live.",
+    pos_refuse: "Location blocked", pos_refuse_aide: "Turn on location for BeeCook in your phone settings. Without it, the customer sees an estimate.",
+    pos_indispo: "Location not found", pos_indispo_aide: "The customer sees an estimate. Check that location is on in your phone.",
+    pos_autoriser: "Allow", pos_maj: "Updated {heure}",
+  },
+  ar: {
+    pos_actif: "موقعك يظهر مباشرة", pos_actif_aide: "الزبون يرى مكانك. اترك التطبيق مفتوحًا أثناء التوصيل.",
+    pos_demande: "اسمح بمعرفة موقعك", pos_demande_aide: "سيتمكن الزبون من متابعة التوصيل مباشرة.",
+    pos_refuse: "الموقع مغلق", pos_refuse_aide: "فعّل الموقع لتطبيق BeeCook في إعدادات الهاتف. بدونه يرى الزبون وقتًا تقديريًا.",
+    pos_indispo: "لم نجد موقعك", pos_indispo_aide: "الزبون يرى وقتًا تقديريًا. تأكد أن الموقع مفعّل في الهاتف.",
+    pos_autoriser: "سماح", pos_maj: "آخر تحديث {heure}",
+  },
+  es: {
+    pos_actif: "Ubicación compartida en directo", pos_actif_aide: "El cliente ve dónde estás. Deja la app abierta durante la entrega.",
+    pos_demande: "Permite tu ubicación", pos_demande_aide: "El cliente podrá seguir la entrega en directo.",
+    pos_refuse: "Ubicación bloqueada", pos_refuse_aide: "Activa la ubicación para BeeCook en los ajustes del teléfono. Sin ella, el cliente ve una estimación.",
+    pos_indispo: "Ubicación no encontrada", pos_indispo_aide: "El cliente ve una estimación. Comprueba que la ubicación del teléfono está activada.",
+    pos_autoriser: "Permitir", pos_maj: "Actualizado {heure}",
+  },
+  pt: {
+    pos_actif: "Localização partilhada em direto", pos_actif_aide: "O cliente vê onde estás. Mantém a app aberta durante a entrega.",
+    pos_demande: "Permite a tua localização", pos_demande_aide: "O cliente poderá seguir a entrega em direto.",
+    pos_refuse: "Localização bloqueada", pos_refuse_aide: "Ativa a localização para o BeeCook nas definições do telemóvel. Sem isso, o cliente vê uma estimativa.",
+    pos_indispo: "Localização não encontrada", pos_indispo_aide: "O cliente vê uma estimativa. Verifica se a localização do telemóvel está ativada.",
+    pos_autoriser: "Permitir", pos_maj: "Atualizado {heure}",
+  },
+}
+
 export const TEXTES = {
-  fr: { ...fr, ...colis.fr }, en: { ...en, ...colis.en }, ar: { ...ar, ...colis.ar }, es: { ...es, ...colis.es }, pt: { ...pt, ...colis.pt },
+  fr: { ...fr, ...colis.fr, ...direct.fr }, en: { ...en, ...colis.en, ...direct.en }, ar: { ...ar, ...colis.ar, ...direct.ar },
+  es: { ...es, ...colis.es, ...direct.es }, pt: { ...pt, ...colis.pt, ...direct.pt },
 }
