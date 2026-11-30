@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase, dateFr, messageErreur, livraison, heureDe, heureCourte, euros } from './supabase.js'
 import { Liste, Kpi, euroAdmin } from './AdminCommun.jsx'
+import { useLienPrive } from './DossierLivreur.jsx'
 
 const ETATS = {
   echec: ['Sans coursier', 'rouge'],
@@ -29,6 +30,61 @@ function Reglage({ nom, valeur, unite, cle, diviseur = 1, onChange }) {
         <span className="muted">{unite}</span>
       </div>
     </label>
+  )
+}
+
+// Une pièce du dossier livreur (stockage privé, ouverte par lien temporaire).
+function Piece({ titre, chemin }) {
+  const url = useLienPrive(chemin)
+  if (!chemin) return <div className="piece-admin manquante"><span>{titre}</span><em>manquante</em></div>
+  return (
+    <a className="piece-admin" href={url || undefined} target="_blank" rel="noreferrer">
+      {chemin.endsWith('.pdf') ? <span className="pdf">PDF</span> : url ? <img src={url} alt="" /> : <span className="muted">…</span>}
+      <em>{titre}</em>
+    </a>
+  )
+}
+
+const PIECES = { cni: 'Carte d’identité', passeport: 'Passeport', titre_sejour: 'Titre de séjour' }
+const EQUIPEMENTS = { casque: 'casque', support_telephone: 'support téléphone', batterie: 'batterie', gilet: 'vêtement visible' }
+
+function DossierAdmin({ v, onStatut }) {
+  const [ouvert, setOuvert] = useState(false)
+  return (
+    <div className="rang" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
+        <div style={{ minWidth: 0 }}>
+          <b>{v.nom || v.email}</b>{v.ville ? ` · ${v.ville}` : ''} · {VEHICULES[v.vehicule]}
+          <div className="muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{v.email} · <a href={`tel:${v.telephone}`}>{v.telephone}</a>{v.soumis_at ? ` · envoyé ${dateFr(v.soumis_at)}` : ''}</div>
+        </div>
+        <button className="lien" onClick={() => setOuvert(!ouvert)}>{ouvert ? 'Fermer' : 'Voir le dossier'}</button>
+      </div>
+      {ouvert && (
+        <div className="dossier-admin">
+          <div className="pieces-admin">
+            <Piece titre="Photo" chemin={v.photo_path} />
+            <Piece titre={`${PIECES[v.piece_type] || 'Pièce'} recto`} chemin={v.piece_recto_path} />
+            {v.piece_type !== 'passeport' && <Piece titre="Verso" chemin={v.piece_verso_path} />}
+            {(v.vehicule === 'scooter' || v.vehicule === 'voiture') && <Piece titre={`Véhicule ${v.immatriculation || ''}`} chemin={v.vehicule_photo_path} />}
+            <Piece titre="Sac isotherme" chemin={v.sac_photo_path} />
+            <Piece titre={v.statut_juridique === 'societe' ? 'Kbis' : 'Avis INSEE / Kbis'} chemin={v.justificatif_path} />
+          </div>
+          <div className="muted">{v.prenom} {v.nom_famille} · {v.adresse}, {v.code_postal} {v.ville}</div>
+          <div className="muted">Villes : {(v.villes || []).map((x) => x.nom).join(', ') || '—'}</div>
+          <div className="muted">Équipement : {v.sac_isotherme ? 'sac isotherme' : 'pas de sac'}{(v.equipements || []).map((e) => `, ${EQUIPEMENTS[e] || e}`).join('')}</div>
+          <div className="muted">
+            {v.statut_juridique === 'societe' ? 'Société' : 'Auto-entrepreneur'} · SIRET {v.siret || '—'}
+            {v.siret && <> · <a href={`https://annuaire-entreprises.data.gouv.fr/etablissement/${v.siret}`} target="_blank" rel="noreferrer">vérifier</a></>}
+            {' · '}{v.versements_actifs ? 'compte de paiement actif' : v.compte ? 'compte de paiement en cours' : 'pas de compte de paiement'}
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <button className="btn petit" onClick={() => onStatut(v.user_id, 'valide')}>Valider</button>
+            <button className="btn clair petit" onClick={() => onStatut(v.user_id, 'incomplet')}>À compléter</button>
+            <button className="lien" onClick={() => onStatut(v.user_id, 'suspendu')}>Refuser</button>
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -168,22 +224,11 @@ export default function AdminLivraison() {
       />
 
       <Liste
-        titre="Livreurs à valider"
+        titre="Dossiers livreurs à vérifier"
         elements={vue.livreurs_a_valider}
         nb={8}
-        vide="Personne en attente."
-        rendu={(v) => (
-          <div key={v.user_id} className="rang">
-            <div style={{ minWidth: 0 }}>
-              <b>{v.nom}</b>{v.ville ? ` · ${v.ville}` : ''} · {VEHICULES[v.vehicule]}
-              <div className="muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{v.email} · <a href={`tel:${v.telephone}`}>{v.telephone}</a></div>
-            </div>
-            <div style={{ display: 'flex', gap: 4 }}>
-              <button className="btn petit" onClick={() => rpc('admin_set_statut_livreur', { p_user: v.user_id, p_statut: 'valide' })}>Valider</button>
-              <button className="btn clair petit" onClick={() => rpc('admin_set_statut_livreur', { p_user: v.user_id, p_statut: 'suspendu' })}>Refuser</button>
-            </div>
-          </div>
-        )}
+        vide={vue.livreurs_incomplets ? `Aucun dossier envoyé. ${vue.livreurs_incomplets} livreur(s) remplissent encore le leur.` : 'Aucun dossier en attente.'}
+        rendu={(v) => <DossierAdmin key={v.user_id} v={v} onStatut={(id, st) => rpc('admin_set_statut_livreur', { p_user: id, p_statut: st })} />}
       />
 
       <Liste

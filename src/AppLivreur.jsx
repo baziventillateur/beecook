@@ -4,7 +4,8 @@ import Auth from './Auth.jsx'
 import Cloche from './Cloche.jsx'
 import Installer from './Installer.jsx'
 import ActiverNotifs from './ActiverNotifs.jsx'
-import { useCourses, ProfilLivreur, CourseProposee, CourseEnCours, ListeFaites } from './Livrer.jsx'
+import { useCourses, CourseProposee, CourseEnCours, ListeFaites } from './Livrer.jsx'
+import DossierLivreur, { ETAPES, MANQUE_ETAPE, etapeAReprendre } from './DossierLivreur.jsx'
 
 /* global __VERSION__ */
 
@@ -77,10 +78,31 @@ const ONGLETS = [
   ['profil', 'Profil', <path key="i" d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6 8-6s8 2 8 6" />],
 ]
 
+// Retour de la page Stripe (compte de paiement) : on rouvre le dossier à l'étape paiement.
+const RETOUR_STRIPE = new URLSearchParams(window.location.search).get('versement')
+if (RETOUR_STRIPE) window.history.replaceState(null, '', window.location.pathname)
+
+function Cadre({ children }) {
+  return (
+    <div className="appli appli-seule cadre-dossier">
+      <header className="entete">
+        <div className="marque" style={{ display: 'flex' }}><img src="../logo.png" alt="" /><span>BeeCook</span><span className="badge">Livreur</span></div>
+        <button className="btn clair petit" onClick={() => supabase.auth.signOut()}>Déconnexion</button>
+      </header>
+      <main className="contenu" style={{ paddingBottom: 28 }}>
+        <div className="page-etroite">{children}</div>
+      </main>
+    </div>
+  )
+}
+
 function Espace({ user }) {
   const { donnees, charger, agir, occupe, erreur } = useCourses()
   const [onglet, setOnglet] = useState('courses')
-  const [accueil, setAccueil] = useState(null) // étapes après l'inscription : installer, notifications
+  // dossier : étape ouverte du dossier ; pause : dossier enregistré pour plus tard ; premiersPas : installation et notifications.
+  const [dossier, setDossier] = useState(RETOUR_STRIPE ? 'paiement' : null)
+  const [pause, setPause] = useState(false)
+  const [premiersPas, setPremiersPas] = useState(false)
 
   useEffect(() => {
     const message = (e) => { if (e.data?.type === 'ouvrir') { charger(); setOnglet('encours') } }
@@ -93,42 +115,63 @@ function Espace({ user }) {
     window.scrollTo(0, 0)
   }
 
+  // À la première ouverture, un dossier pas encore envoyé s'ouvre tout de suite.
+  useEffect(() => {
+    if (donnees !== undefined && (!donnees || donnees.livreur.statut === 'incomplet') && !pause && !dossier) setDossier('reprendre')
+  }, [donnees === undefined])
+
   if (donnees === undefined) return <main className="ecran-centre"><p className="muted">Chargement…</p></main>
 
-  // Pas encore livreur : inscription, puis installation et notifications (premiers pas).
-  if (!donnees || accueil) {
+  const incomplet = !donnees || donnees.livreur.statut === 'incomplet'
+
+  // Juste après l'envoi : installer l'appli et activer les notifications.
+  if (premiersPas) {
     return (
-      <div className="appli appli-seule">
-        <main className="contenu" style={{ paddingBottom: 28 }}>
-          <div className="page-etroite">
-            <div className="nav-marque" style={{ display: 'flex' }}><img src="../logo.png" alt="" /><span>BeeCook</span><span className="badge">Livreur</span></div>
-            <div className="etapes">{['profil', 'installer', 'notifications'].map((e, i) => <div key={e} className={i <= ['profil', 'installer', 'notifications'].indexOf(accueil || 'profil') ? 'fait' : ''} />)}</div>
-            {!accueil && (
-              <>
-                <h1>Ton profil de livreur</h1>
-                <p className="muted">Quelques infos pour que BeeCook valide ton profil et que les cuisinières sachent qui vient.</p>
-                <ProfilLivreur onFait={() => { setAccueil('installer'); charger() }} />
-              </>
-            )}
-            {accueil === 'installer' && (
-              <>
-                <h1>Installe l’appli livreur</h1>
-                <p className="muted">Elle s’ouvre comme une vraie appli, depuis ton écran d’accueil, et reste séparée de l’appli BeeCook pour commander.</p>
-                <Installer toujours />
-                <button className="btn large" onClick={() => setAccueil('notifications')}>Continuer</button>
-              </>
-            )}
-            {accueil === 'notifications' && (
-              <>
-                <h1>Active les notifications</h1>
-                <p className="muted">Sans elles, tu ne sauras pas qu’une course t’attend. Une notification par nouvelle course, pas de publicité.</p>
-                <ActiverNotifs texte="Pour recevoir les nouvelles courses près de chez toi." toujours />
-                <button className="btn large" onClick={() => setAccueil(null)}>Terminer</button>
-              </>
-            )}
-          </div>
-        </main>
-      </div>
+      <Cadre>
+        <div className="dossier-etape">
+          <h1>Dernière chose</h1>
+          <p className="muted" style={{ fontSize: 13 }}>Installe l’appli livreur et active les notifications : dès que ton profil est validé, tu es prévenu de chaque course près de chez toi.</p>
+          <Installer toujours />
+          <ActiverNotifs texte="Pour recevoir les nouvelles courses près de chez toi." toujours />
+          <button className="btn large" onClick={() => { setPremiersPas(false); window.scrollTo(0, 0) }}>C’est noté</button>
+        </div>
+      </Cadre>
+    )
+  }
+
+  // Dossier ouvert (à remplir ou à modifier) : il reste ouvert jusqu'à ce que le livreur le ferme.
+  if (dossier || (incomplet && !pause)) {
+    return (
+      <Cadre>
+        <DossierLivreur
+          key={dossier || 'reprendre'}
+          livreur={donnees?.livreur} manques={donnees?.manques} compte={donnees?.compte} userId={user.id}
+          depart={dossier && dossier !== 'reprendre' ? dossier : undefined}
+          onRecharger={charger}
+          onTermine={async (raison) => {
+            const { data } = await supabase.rpc('livreur_courses')
+            if (raison === 'envoye') setPremiersPas(true)
+            else if (!data || data.livreur.statut === 'incomplet') setPause(true)
+            setDossier(null)
+            charger()
+            window.scrollTo(0, 0)
+          }} />
+      </Cadre>
+    )
+  }
+
+  // Dossier mis de côté : il reprend où il en était.
+  if (incomplet) {
+    const faites = ETAPES.length - 1 - new Set((donnees?.manques || []).map((m) => MANQUE_ETAPE[m])).size
+    return (
+      <Cadre>
+        <div className="dossier-etape">
+          <h1>Ton dossier est enregistré</h1>
+          <p className="muted" style={{ fontSize: 13 }}>Reprends quand tu veux, là où tu t’es arrêté. Tant qu’il n’est pas envoyé, tu ne peux pas encore accepter de courses.</p>
+          {donnees && <div className="dossier-progression"><div className="barre"><div style={{ width: `${Math.max(8, (Math.max(0, faites) / (ETAPES.length - 1)) * 100)}%` }} /></div></div>}
+          <button className="btn large" onClick={() => { setPause(false); setDossier('reprendre') }}>Reprendre mon dossier</button>
+        </div>
+      </Cadre>
     )
   }
 
@@ -152,7 +195,17 @@ function Espace({ user }) {
       <main className="contenu">
         {erreur && <div className="bandeau alerte">{erreur}</div>}
         {v.statut === 'en_verification' && (
-          <div className="bandeau info"><b>Candidature reçue ✓</b> L’équipe BeeCook valide ton profil rapidement. Tu pourras ensuite accepter des courses.</div>
+          <div className="bandeau info"><b>Profil en vérification ✓</b> L’équipe BeeCook revient vers toi au plus vite. Tu pourras ensuite accepter des courses.</div>
+        )}
+        {donnees.manques.length > 0 && v.statut !== 'incomplet' && (
+          <button className="bandeau alerte" style={{ border: 0, textAlign: 'left', cursor: 'pointer' }} onClick={() => setDossier(etapeAReprendre(donnees.manques))}>
+            <b>Complète ton dossier</b> · il manque encore {donnees.manques.length} élément{donnees.manques.length > 1 ? 's' : ''}. Touche pour continuer.
+          </button>
+        )}
+        {!donnees.compte && v.statut === 'valide' && (
+          <button className="bandeau alerte" style={{ border: 0, textAlign: 'left', cursor: 'pointer' }} onClick={() => setDossier('paiement')}>
+            <b>Ouvre ton compte de paiement</b> pour recevoir l’argent de tes courses.
+          </button>
         )}
         {v.statut === 'suspendu' && <div className="bandeau alerte">Ton profil de livreur est suspendu. Contacte l’équipe BeeCook.</div>}
 
@@ -214,7 +267,17 @@ function Espace({ user }) {
         {onglet === 'profil' && (
           <div className="page-etroite">
             <h1>Mon profil</h1>
-            <ProfilLivreur livreur={v} onFait={charger} />
+            <div className="carte" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <b>{v.nom}</b>
+              <span className="muted">{v.telephone} · {v.ville}</span>
+              <span className="muted">Villes : {(v.villes || []).map((x) => x.nom).join(', ') || 'à choisir'}</span>
+              <span className="muted">{{ velo: 'Vélo', scooter: 'Scooter', voiture: 'Voiture', pied: 'À pied' }[v.vehicule]}{v.immatriculation ? ` · ${v.immatriculation}` : ''}</span>
+              <div style={{ display: 'flex', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
+                <button className="btn petit" onClick={() => setDossier('envoi')}>Voir mon dossier</button>
+                <button className="btn clair petit" onClick={() => setDossier('villes')}>Mes villes</button>
+                <button className="btn clair petit" onClick={() => setDossier('paiement')}>{donnees.compte ? 'Compte de paiement' : 'Ouvrir mon compte de paiement'}</button>
+              </div>
+            </div>
             <ActiverNotifs texte="Pour recevoir les nouvelles courses près de chez toi." />
             <Installer />
             <div className="carte" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>

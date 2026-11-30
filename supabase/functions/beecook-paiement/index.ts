@@ -8,6 +8,8 @@
 //  - { action: 'compte_ouvrir' }            : crée le compte de versement et renvoie le lien Stripe (identité, RIB)
 //  - { action: 'verser', commande_id }      : appelée par la base à la remise : virement à la cuisinière
 //  - { action: 'rembourser', commande_id }  : appelée par la base à l'annulation d'une commande payée
+//  - { action: 'livreur_compte_etat' | 'livreur_compte_ouvrir' } : compte de versement du livreur (Stripe Connect)
+//  - le versement 'verser' paie aussi le livreur BeeCook de la course (prix de la livraison), une seule fois
 //  - { action: 'boutique_payer', boutique_id }     : la cuisinière règle sa commande de fournitures (boutique BeeCook)
 //  - { action: 'boutique_confirmer', boutique_id } : relit ce paiement chez Stripe et marque la commande payée
 import { createClient } from 'jsr:@supabase/supabase-js@2';
@@ -95,6 +97,44 @@ async function verser(commandeId: string) {
   }
 }
 
+// Paiement du livreur BeeCook après la livraison : le prix de la livraison, une seule fois par course.
+async function verserLivreur(commandeId: string) {
+  const { data: l } = await supabase.from('livraisons')
+    .select('commande_id, statut, prestataire, livreur_id, remuneration_cents, livreur_paye_at, livreur_transfert_id')
+    .eq('commande_id', commandeId).maybeSingle();
+  if (!l || l.statut !== 'livree' || l.prestataire !== 'interne' || !l.livreur_id || l.livreur_paye_at || !l.remuneration_cents) {
+    return { ok: true, verse: false };
+  }
+  const { data: c } = await supabase.from('commandes').select('paye_at, payment_intent_id, total_cents, part_cuisiniere_cents').eq('id', commandeId).maybeSingle();
+  if (!c?.paye_at) return { ok: true, verse: false };
+  const { data: v } = await supabase.from('livreurs').select('stripe_account_id, versements_actifs').eq('user_id', l.livreur_id).maybeSingle();
+  if (!v?.stripe_account_id || !v.versements_actifs) {
+    await notifier(l.livreur_id, 'Ouvre ton compte de versement',
+      `${euros(l.remuneration_cents)} t’attendent : termine ton compte de versement dans ton dossier.`, 'livrer');
+    return { ok: true, verse: false, raison: 'sans_compte' };
+  }
+  try {
+    const params: Record<string, string> = {
+      amount: String(l.remuneration_cents), currency: 'eur', destination: v.stripe_account_id,
+      transfer_group: `beecook-${commandeId}`, description: 'Course BeeCook',
+      'metadata[app]': 'beecook', 'metadata[commande_id]': commandeId, 'metadata[type]': 'livreur',
+    };
+    // Rattaché au paiement du client si le montant le permet (sinon pris sur le solde BeeCook, ex. réduction de lancement).
+    if (c.payment_intent_id && (c.part_cuisiniere_cents ?? 0) + l.remuneration_cents <= c.total_cents) {
+      const pi = await stripe('GET', `payment_intents/${c.payment_intent_id}`);
+      if (pi.latest_charge) params.source_transaction = String(pi.latest_charge);
+    }
+    const t = await stripe('POST', 'transfers', params, `beecook-livreur-${commandeId}`);
+    await supabase.from('livraisons').update({ livreur_paye_at: new Date().toISOString(), livreur_transfert_id: t.id })
+      .eq('commande_id', commandeId).is('livreur_paye_at', null);
+    await notifier(l.livreur_id, 'Course payée', `${euros(l.remuneration_cents)} sont en route vers ton compte.`, 'livrer');
+    return { ok: true, verse: true };
+  } catch (e) {
+    console.error('versement livreur', String(e));
+    return { ok: false, verse: false };
+  }
+}
+
 async function rembourser(commandeId: string) {
   const { data: prise } = await supabase.from('commandes').update({ remboursement_statut: 'en_cours' })
     .eq('id', commandeId).eq('statut', 'annulee').not('paye_at', 'is', null)
@@ -130,7 +170,12 @@ Deno.serve(async (req) => {
     // Actions appelées par la base : elles relisent tout et ne font rien si l'état ne s'y prête pas.
     if (action === 'verser' || action === 'rembourser') {
       if (!UUID.test(commandeId)) return json({ ok: false }, 400);
-      return json(action === 'verser' ? await verser(commandeId) : await rembourser(commandeId));
+      if (action === 'verser') {
+        const cuisiniere = await verser(commandeId);
+        const livreur = await verserLivreur(commandeId);
+        return json({ ok: cuisiniere.ok && livreur.ok, cuisiniere, livreur });
+      }
+      return json(await rembourser(commandeId));
     }
 
     const jeton = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
@@ -224,6 +269,45 @@ Deno.serve(async (req) => {
       if (Number(s.amount_total) !== b.total_cents) return json({ ok: false, message: 'Montant incohérent, réessaie.' });
       await supabase.from('boutique_commandes').update({ checkout_session_id: s.id }).eq('id', b.id);
       return json({ ok: true, url: s.url });
+    }
+
+    if (action === 'livreur_compte_etat' || action === 'livreur_compte_ouvrir') {
+      const { data: v } = await supabase.from('livreurs').select('user_id, stripe_account_id, statut_juridique').eq('user_id', user.id).maybeSingle();
+      if (!v) return json({ ok: false, message: 'Commence par ton profil de livreur' }, 403);
+      let compte = v.stripe_account_id as string | null;
+      const appliLivreur = `${site}livreur/`;
+      if (action === 'livreur_compte_ouvrir') {
+        if (!compte) {
+          const a = await stripe('POST', 'accounts', {
+            type: 'express', country: 'FR', email: user.email ?? '',
+            ...(v.statut_juridique === 'societe' ? { business_type: 'company' } : { business_type: 'individual' }),
+            'capabilities[transfers][requested]': 'true',
+            'business_profile[product_description]': 'Livreur indépendant sur BeeCook (livraison de plats faits maison)',
+            'business_profile[url]': site,
+            'settings[payouts][schedule][interval]': 'daily',
+            'metadata[app]': 'beecook', 'metadata[user_id]': user.id, 'metadata[role]': 'livreur',
+          }, `beecook-livreur-compte-${user.id}`);
+          compte = a.id as string;
+          await supabase.from('livreurs').update({ stripe_account_id: compte }).eq('user_id', user.id);
+        }
+        const lien = await stripe('POST', 'account_links', {
+          account: compte, type: 'account_onboarding',
+          refresh_url: `${appliLivreur}?versement=reprendre`, return_url: `${appliLivreur}?versement=retour`,
+        });
+        return json({ ok: true, url: lien.url });
+      }
+      if (!compte) return json({ ok: true, compte: false, actif: false });
+      const a = await stripe('GET', `accounts/${compte}`);
+      const actif = !!a.payouts_enabled && a.capabilities?.transfers === 'active';
+      await supabase.from('livreurs').update({ versements_actifs: actif }).eq('user_id', user.id);
+      // Compte prêt : les courses livrées pas encore payées partent maintenant.
+      let rattrapes = 0;
+      if (actif) {
+        const { data: enAttente } = await supabase.from('livraisons').select('commande_id').eq('livreur_id', user.id)
+          .eq('statut', 'livree').eq('prestataire', 'interne').is('livreur_paye_at', null).limit(20);
+        for (const x of enAttente ?? []) if ((await verserLivreur(x.commande_id)).verse) rattrapes++;
+      }
+      return json({ ok: true, compte: true, actif, infos_envoyees: !!a.details_submitted, rattrapes });
     }
 
     if (action === 'compte_etat' || action === 'compte_ouvrir') {

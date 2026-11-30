@@ -384,3 +384,71 @@ h2 { font-family: var(--titre); font-size: 15px; font-weight: 700; letter-spacin
   .barre-recherche { width: 480px; }
   .mini-carte { width: 240px; }
 }
+
+/* ---------- Dossier du livreur (premiers pas) ---------- */
+.dossier { display: flex; flex-direction: column; gap: 14px; }
+.dossier-progression { display: flex; flex-direction: column; gap: 8px; }
+.dossier-progression .barre { height: 6px; border-radius: 3px; background: #ece3c8; overflow: hidden; }
+.dossier-progression .barre div { height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--miel), var(--ambre)); transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.pastilles { display: flex; justify-content: space-between; gap: 2px; }
+.pastilles button { border: 0; background: none; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; flex: 1; min-width: 0; }
+.pastilles span { width: 22px; height: 22px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; background: #fff; border: 1px solid var(--bord); color: var(--gris); transition: background 0.3s, color 0.3s; }
+.pastilles em { font-style: normal; font-size: 9px; color: var(--gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.pastilles .faite span { background: var(--noir); color: var(--miel); border-color: var(--noir); }
+.pastilles .actuelle span { background: linear-gradient(180deg, #ffe27a, var(--miel)); color: var(--noir); border-color: var(--ambre); box-shadow: 0 0 0 3px rgba(255, 216, 77, 0.35); }
+.pastilles .actuelle em { color: var(--noir); font-weight: 700; }
+.dossier-etape { display: flex; flex-direction: column; gap: 10px; animation: etape-entree 0.38s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes etape-entree { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+.dossier-actions { display: flex; gap: 8px; margin-top: 4px; }
+.dossier-preparer ul { margin: 6px 0 0; padding-left: 18px; font-size: 12px; line-height: 1.6; color: #33333d; }
+
+.champ-photo { display: flex; gap: 10px; align-items: center; background: #fff; border: 1.5px dashed #d8cba6; border-radius: 14px; padding: 10px; transition: border-color 0.3s, background 0.3s; }
+.champ-photo.rempli { border-style: solid; border-color: #bfe8cc; background: #fbfffc; }
+.champ-photo-apercu { position: relative; width: 64px; height: 64px; border-radius: 12px; flex-shrink: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; background: linear-gradient(150deg, #fff6d6, var(--cire)); color: #8a7a4c; }
+.champ-photo-apercu img { width: 100%; height: 100%; object-fit: cover; }
+.champ-photo-apercu .pdf { font-weight: 800; font-size: 13px; color: var(--rouge); }
+.champ-photo-apercu .coche { position: absolute; right: 3px; bottom: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--vert); color: #fff; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; animation: coche-pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
+@keyframes coche-pop { from { transform: scale(0); } to { transform: scale(1); } }
+.champ-photo-texte { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 13px; }
+
+.villes-grille { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.ville { display: flex; align-items: center; gap: 6px; background: #fff; border: 1px solid var(--bord); border-radius: 10px; padding: 7px 9px; font-size: 12px; font-weight: 600; cursor: pointer; transition: background 0.2s, border-color 0.2s; }
+.ville input { accent-color: var(--noir); }
+.ville span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ville em { font-style: normal; font-size: 10px; color: var(--gris); font-weight: 600; }
+.ville.cochee { background: #fff7d1; border-color: var(--miel); }
+
+.trajet-anime { width: 100%; max-width: 360px; height: auto; align-self: center; }
+.trajet-route { stroke-dasharray: 420; stroke-dashoffset: 420; animation: trace 1.6s 0.3s cubic-bezier(0.6, 0, 0.3, 1) forwards; }
+.trajet-depart { animation: apparait 0.4s both; transform-origin: 40px 86px; }
+.trajet-arrivee { animation: apparait 0.4s 1.6s both; transform-origin: 284px 46px; }
+@keyframes trace { to { stroke-dashoffset: 0; } }
+@keyframes apparait { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: none; } }
+
+.dossier-fini { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding-top: 20px; }
+.coche-animee { width: 96px; height: 96px; }
+.coche-animee circle { stroke-dasharray: 214; stroke-dashoffset: 214; animation: trace 0.7s ease-out forwards; }
+.coche-animee path { stroke-dasharray: 60; stroke-dashoffset: 60; animation: trace 0.45s 0.6s ease-out forwards; }
+
+@media (min-width: 640px) {
+  .villes-grille { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pastilles em { font-size: 10px; }
+}
+
+/* Dossier livreur dans l'admin */
+.dossier-admin { display: flex; flex-direction: column; gap: 5px; background: var(--creme); border-radius: 12px; padding: 8px; }
+.pieces-admin { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+.piece-admin { display: flex; flex-direction: column; gap: 3px; text-decoration: none; color: inherit; }
+.piece-admin img, .piece-admin .pdf, .piece-admin span { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; background: #fff; border: 1px solid var(--bord); display: flex; align-items: center; justify-content: center; }
+.piece-admin .pdf { font-weight: 800; color: var(--rouge); }
+.piece-admin em { font-style: normal; font-size: 10px; color: var(--gris); }
+.piece-admin.manquante span { font-size: 10px; color: var(--gris); }
+.piece-admin.manquante em { color: var(--rouge); }
+@media (prefers-reduced-motion: reduce) {
+  .trajet-route, .coche-animee circle, .coche-animee path { stroke-dashoffset: 0; }
+}
+@media (min-width: 960px) {
+  .cadre-dossier .entete { justify-content: space-between; max-width: 620px; margin: 0 auto; padding: 22px 0 0; }
+  .cadre-dossier .contenu { max-width: 620px; padding: 22px 0 56px; }
+  .cadre-dossier .page-etroite { max-width: none; }
+}
