@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase, photoUrl, euros, messageErreur } from './supabase.js'
 import { envoyerPhoto, supprimerPhoto } from './photos.js'
 import { PhotoPlat } from './Assiette.jsx'
+import ActiverNotifs from './ActiverNotifs.jsx'
 
 const CHARTE = [
   'Je déclare les allergènes présents dans chaque plat, et je les indique sur la fiche.',
@@ -143,6 +144,7 @@ function Espace({ user, profil }) {
         </div>
       )}
       {profil.statut === 'suspendu' && <div className="bandeau alerte">Ton profil est suspendu. Contacte l’équipe BeeCook.</div>}
+      <ActiverNotifs texte="Pour être prévenue de chaque nouvelle commande." />
       {erreur && <div className="bandeau alerte">{erreur}</div>}
       <button className="btn large" onClick={() => setAjout(true)}>+ Ajouter un plat</button>
       {plats === null && <p className="muted">Chargement…</p>}

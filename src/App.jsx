@@ -6,6 +6,19 @@ import Commander from './Commander.jsx'
 import Commandes from './Commandes.jsx'
 import Cuisiner from './Cuisiner.jsx'
 import Admin from './Admin.jsx'
+import Cloche from './Cloche.jsx'
+
+const ONGLETS = ['decouvrir', 'commandes', 'cuisiner', 'admin']
+
+// Onglet demandé par un lien de notification (?onglet=commandes).
+function ongletDepuisUrl(url = window.location.href) {
+  try {
+    const o = new URL(url).searchParams.get('onglet')
+    return ONGLETS.includes(o) ? o : null
+  } catch {
+    return null
+  }
+}
 
 /* global __VERSION__ */
 
@@ -48,7 +61,7 @@ export default function App() {
 }
 
 function Espace({ user }) {
-  const [onglet, setOnglet] = useState('decouvrir')
+  const [onglet, setOnglet] = useState(() => ongletDepuisUrl() || 'decouvrir')
   const [plat, setPlat] = useState(null)
   const [admin, setAdmin] = useState(false)
   const [estCuisiniere, setEstCuisiniere] = useState(false)
@@ -61,7 +74,18 @@ function Espace({ user }) {
     supabase.rpc('is_admin').then(({ data }) => setAdmin(data === true))
     supabase.from('cuisinieres').select('user_id').eq('user_id', user.id).maybeSingle().then(({ data }) => setEstCuisiniere(!!data))
     const minuteur = setInterval(signaler, 2 * 60 * 1000)
-    return () => clearInterval(minuteur)
+    // Appui sur une notification alors que l'appli est déjà ouverte.
+    const message = (e) => {
+      if (e.data?.type !== 'ouvrir') return
+      const o = ongletDepuisUrl(e.data.url)
+      if (o) aller(o)
+    }
+    navigator.serviceWorker?.addEventListener('message', message)
+    if (ongletDepuisUrl()) window.history.replaceState(null, '', window.location.pathname)
+    return () => {
+      clearInterval(minuteur)
+      navigator.serviceWorker?.removeEventListener('message', message)
+    }
   }, [user.id])
 
   function aller(o) {
@@ -82,7 +106,10 @@ function Espace({ user }) {
           <span>BeeCook</span>
           <span className="version">v{__VERSION__}</span>
         </div>
-        <button className="btn clair petit" onClick={() => supabase.auth.signOut()}>Déconnexion</button>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <Cloche user={user} onAller={(o) => aller(ONGLETS.includes(o) ? o : 'commandes')} />
+          <button className="btn clair petit" onClick={() => supabase.auth.signOut()}>Déconnexion</button>
+        </div>
       </header>
 
       <main className="contenu">

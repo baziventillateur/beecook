@@ -21,8 +21,10 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['logo.png', 'favicon.png', 'apple-touch-icon.png'],
+      includeAssets: ['logo.png', 'favicon.png', 'apple-touch-icon.png', 'push-sw.js'],
       workbox: {
+        // Réception des notifications push (fichier public/push-sw.js).
+        importScripts: ['push-sw.js'],
         // Les photos des plats sont gardées dans le cache du téléphone : elles ne sont téléchargées qu'une fois.
         runtimeCaching: [
           {

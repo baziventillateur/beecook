@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase, photoUrl, euros, messageErreur } from './supabase.js'
 import { PhotoPlat } from './Assiette.jsx'
 import Installer from './Installer.jsx'
+import ActiverNotifs from './ActiverNotifs.jsx'
 
 export default function Decouvrir({ onCommander }) {
   const [plats, setPlats] = useState(null)
@@ -29,6 +30,7 @@ export default function Decouvrir({ onCommander }) {
   return (
     <>
       <Installer />
+      <ActiverNotifs texte="Pour savoir quand ta commande est prête." />
       <div>
         <h1>Mange maison, demain.</h1>
         <p className="muted">Commande la veille, la cuisinière prépare pour toi.</p>
