@@ -21,7 +21,7 @@ export function BoiteInstructions({ texte, titre, actif }) {
       <Icone nom="maison" taille={16} />
       <div>
         <b>{titre}</b>
-        <p>{texte}</p>
+        <p dir="auto">{texte}</p>
       </div>
     </div>
   )
