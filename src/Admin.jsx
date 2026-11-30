@@ -5,18 +5,23 @@ import AdminLivraison from './AdminLivraison.jsx'
 import AdminBoutique from './AdminBoutique.jsx'
 import AdminColis from './AdminColis.jsx'
 import AdminSuivi from './AdminSuivi.jsx'
+import AdminAudience from './AdminAudience.jsx'
+import { exclureAdmin } from './mesure.js'
 
 export default function Admin() {
   const [partie, setPartie] = useState('suivi')
+  // Les visites du compte admin ne sont pas comptées dans l'audience.
+  useEffect(() => { exclureAdmin() }, [])
   return (
     <>
       <div className="segments" role="tablist">
-        {[['suivi', 'Suivi'], ['ensemble', 'Vue d’ensemble'], ['livraison', 'Livraison'], ['colis', 'Colis'], ['boutique', 'Boutique']].map(([cle, texte]) => (
+        {[['suivi', 'Suivi'], ['ensemble', 'Vue d’ensemble'], ['audience', 'Audience'], ['livraison', 'Livraison'], ['colis', 'Colis'], ['boutique', 'Boutique']].map(([cle, texte]) => (
           <button key={cle} role="tab" aria-selected={partie === cle} className={partie === cle ? 'actif' : ''} onClick={() => setPartie(cle)}>{texte}</button>
         ))}
       </div>
       {partie === 'suivi' && <AdminSuivi />}
       {partie === 'ensemble' && <Ensemble />}
+      {partie === 'audience' && <AdminAudience />}
       {partie === 'livraison' && <AdminLivraison />}
       {partie === 'colis' && <AdminColis />}
       {partie === 'boutique' && <AdminBoutique />}

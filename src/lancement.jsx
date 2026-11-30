@@ -2,6 +2,9 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import Lancement from './Lancement.jsx'
 import './index.css'
+import { compterVisite } from './mesure.js'
+
+compterVisite('lancement')
 
 // L'invitation à installer arrive dès le chargement : on la garde pour l'étape « Installer ».
 window.addEventListener('beforeinstallprompt', (e) => {

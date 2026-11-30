@@ -5,6 +5,31 @@ import { execSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 // Numéro de version : 1.<nombre de publications>, lu dans l'historique git au moment du build.
+// Adresse publique du site : sert aux balises de partage, au sitemap et au robots.txt.
+// Quand beecook.fr sera branché, il suffira de mettre SITE_URL=https://beecook.fr/ dans le déploiement.
+const SITE = (process.env.SITE_URL || 'https://baziventillateur.github.io/beecook/').replace(/\/?$/, '/')
+
+// Pages publiques à faire connaître aux moteurs de recherche.
+const PAGES_PUBLIQUES = ['', 'lancement/', 'livreur/', 'conditions/', 'confidentialite/', 'mentions-legales/']
+
+function referencement() {
+  return {
+    name: 'beecook-referencement',
+    // Avant le traitement de Vite, qui lirait « %SITE% » comme une adresse mal formée.
+    transformIndexHtml: {
+      order: 'pre',
+      handler: (html) => html.replaceAll('%SITE%', SITE),
+    },
+    generateBundle() {
+      const jour = new Date().toISOString().slice(0, 10)
+      const urls = PAGES_PUBLIQUES.map((chemin) => `  <url><loc>${SITE}${chemin}</loc><lastmod>${jour}</lastmod></url>`).join('\n')
+      this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n` })
+      // Les liens de suivi de colis portent un jeton privé : ils ne doivent pas être indexés.
+      this.emitFile({ type: 'asset', fileName: 'robots.txt', source: `User-agent: *\nAllow: /\nDisallow: /*suivi=\n\nSitemap: ${SITE}sitemap.xml\n` })
+    },
+  }
+}
+
 function version() {
   try {
     const total = execSync('git rev-list --count HEAD', { encoding: 'utf-8' }).trim()
@@ -66,6 +91,9 @@ export default defineConfig({
         globIgnores: ['**/face-api*.js', '**/modeles/**', '**/leaflet-src*.js'],
         // La page de lancement est une vraie page à part : le service worker ne doit pas la remplacer par l'appli.
         navigateFallbackDenylist: [/\/lancement\//, /\/livreur\//],
+        // Hors ligne, seule l'adresse de l'appli est remplacée par l'appli : une adresse inconnue
+        // va au serveur, qui répond par la page 404 (au lieu d'une page blanche).
+        navigateFallbackAllowlist: [/^\/(beecook\/)?(index\.html)?$/],
         ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^p$/, /^c$/, /^onglet$/],
         // Les photos des plats sont gardées dans le cache du téléphone : elles ne sont téléchargées qu'une fois.
         runtimeCaching: [
@@ -98,5 +126,6 @@ export default defineConfig({
       },
     }),
     cheminsSousDossiers(),
+    referencement(),
   ],
 })

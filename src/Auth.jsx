@@ -9,6 +9,10 @@ const TEXTES = {
   codeEnvoye: (email) => <>Un code vient d’être envoyé à <b>{email}</b>. Regarde aussi dans les indésirables.</>,
   connecter: 'Me connecter', verification: 'Vérification…', changer: 'Changer d’adresse ou renvoyer un code',
   incorrect: 'Code incorrect ou expiré. Vérifie-le ou demande-en un nouveau.',
+  accepte: (
+    <>En continuant, tu acceptes les <a href={`${RACINE}conditions/`} target="_blank" rel="noopener">conditions générales</a> et la{' '}
+      <a href={`${RACINE}confidentialite/`} target="_blank" rel="noopener">politique de confidentialité</a>.</>
+  ),
 }
 
 // textes : remplace les textes du formulaire (appli livreur traduite).
@@ -19,9 +23,12 @@ export default function Auth({ intro, bouton = 'Recevoir mon code', bas, sansCad
   const [code, setCode] = useState('')
   const [message, setMessage] = useState('')
   const [occupe, setOccupe] = useState(false)
+  // Champ piège invisible : un humain ne le voit pas, un robot le remplit.
+  const [piege, setPiege] = useState('')
 
   async function envoyer(e) {
     e.preventDefault()
+    if (piege) return setEtape('code')
     setOccupe(true)
     setMessage('')
     // L'adresse de retour BeeCook sert au modèle d'e-mail commun pour afficher « BeeCook » au lieu de « CovoitGo ».
@@ -49,7 +56,7 @@ export default function Auth({ intro, bouton = 'Recevoir mon code', bas, sansCad
     <Cadre className={sansCadre ? 'connexion' : 'ecran-centre'}>
       {intro || (
         <>
-          <img src={`${RACINE}logo.png`} alt="BeeCook" style={{ height: 56, alignSelf: 'flex-start', filter: 'drop-shadow(0 4px 6px rgba(10,10,14,.25))' }} />
+          <img src={`${RACINE}logo.png`} alt="BeeCook" width="115" height="96" style={{ height: 56, alignSelf: 'flex-start', filter: 'drop-shadow(0 4px 6px rgba(10,10,14,.25))' }} />
           <h1 style={{ marginTop: 18 }}>Mange maison, demain midi ou soir.</h1>
           <p className="muted">Des plats faits maison par des cuisinières près de chez toi.</p>
         </>
@@ -59,10 +66,14 @@ export default function Auth({ intro, bouton = 'Recevoir mon code', bas, sansCad
         <form onSubmit={envoyer} style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
           <label className="champ">
             <span>{x.email}</span>
-            <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nom@exemple.fr" />
+            <input type="email" required autoComplete="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nom@exemple.fr" />
+          </label>
+          <label className="piege" aria-hidden="true">
+            Site web <input tabIndex={-1} autoComplete="off" value={piege} onChange={(e) => setPiege(e.target.value)} />
           </label>
           <button className="btn large" disabled={occupe}>{occupe ? x.envoi : bouton}</button>
           <p className="muted">{x.aide}</p>
+          <p className="muted accord-legal">{x.accepte}</p>
         </form>
       ) : (
         <form onSubmit={valider} style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>

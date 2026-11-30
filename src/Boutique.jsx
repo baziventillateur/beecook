@@ -11,7 +11,7 @@ const STATUTS = {
 
 export function VisuelProduit({ produit }) {
   const url = photoUrl(produit.photo_path, true)
-  return <div className="visuel">{url ? <img src={url} alt="" loading="lazy" /> : <IconeCategorie categorie={produit.categorie} />}</div>
+  return <div className="visuel">{url ? <img src={url} alt={produit.nom} loading="lazy" decoding="async" /> : <IconeCategorie categorie={produit.categorie} />}</div>
 }
 
 function Quantite({ valeur, max, onChange }) {

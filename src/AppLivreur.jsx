@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase, configManquante } from './supabase.js'
 import Cloche from './Cloche.jsx'
 import Installer from './Installer.jsx'
+import LiensLegaux from './LiensLegaux.jsx'
 import ActiverNotifs from './ActiverNotifs.jsx'
 import { useCourses, CourseProposee, CourseEnCours, ListeFaites, ColisPropose, ColisEnCours, VerificationCourse } from './Livrer.jsx'
 import DossierLivreur, { ecranAReprendre, avancement } from './DossierLivreur.jsx'
@@ -60,7 +61,7 @@ function Cadre({ children }) {
   return (
     <div className="appli appli-seule cadre-dossier">
       <header className="entete">
-        <div className="marque" style={{ display: 'flex' }}><img src="../logo.png" alt="" /><span>BeeCook</span><span className="badge">{t('livreur')}</span></div>
+        <div className="marque" style={{ display: 'flex' }}><img src="../logo.png" alt="" width="115" height="96" /><span>BeeCook</span><span className="badge">{t('livreur')}</span></div>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           <ChoixLangue />
           <Deconnexion />
@@ -227,7 +228,7 @@ function Espace({ user }) {
     <div className="appli">
       <header className="entete">
         <div className="marque">
-          <img src="../logo.png" alt="" />
+          <img src="../logo.png" alt="" width="115" height="96" />
           <span>BeeCook</span>
           <span className="badge">{t('livreur')}</span>
         </div>
@@ -352,13 +353,14 @@ function Espace({ user }) {
             </div>
             <Deconnexion />
             <p className="muted">{t('version', { v: __VERSION__ })} · {date(new Date().toISOString())}</p>
+            <LiensLegaux textes={{ conditions: t('legal_conditions'), confidentialite: t('legal_confidentialite'), mentions: t('legal_mentions') }} />
           </div>
         )}
       </main>
 
       <nav className="nav" aria-label={t('navigation')}>
         <div className="nav-marque">
-          <img src="../logo.png" alt="" />
+          <img src="../logo.png" alt="" width="115" height="96" />
           <span>BeeCook</span>
           <span className="badge">{t('livreur')}</span>
         </div>

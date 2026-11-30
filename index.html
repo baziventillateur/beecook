@@ -2,14 +2,31 @@
 <html lang="fr">
   <head>
     <meta charset="utf-8" />
+    <script>
+      // Toujours en HTTPS (garde-fou si l'adresse est tapée en http://).
+      if (location.protocol === 'http:' && !/^(localhost|127\.|192\.168\.)/.test(location.hostname)) location.replace('https:' + location.href.slice(5))
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#FFD84D" />
+    <title>BeeCook — plats faits maison près de chez toi</title>
+    <meta name="description" content="Commande la veille des plats faits maison, préparés par des cuisinières de ton quartier. Retrait ou livraison, paiement sécurisé." />
+    <link rel="canonical" href="%SITE%" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="BeeCook" />
+    <meta property="og:locale" content="fr_FR" />
+    <meta property="og:url" content="%SITE%" />
+    <meta property="og:title" content="BeeCook — des plats faits maison, près de chez toi" />
+    <meta property="og:description" content="Commande la veille : une cuisinière de ton quartier prépare juste ce qu'il faut." />
+    <meta property="og:image" content="%SITE%partage/og-appli.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="L'abeille BeeCook et le texte : des plats faits maison, près de chez toi." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="BeeCook — des plats faits maison, près de chez toi" />
+    <meta name="twitter:description" content="Commande la veille : une cuisinière de ton quartier prépare juste ce qu'il faut." />
+    <meta name="twitter:image" content="%SITE%partage/og-appli.jpg" />
     <link rel="icon" type="image/png" href="./favicon.png" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&display=swap" />
-    <title>BeeCook — plats faits maison</title>
   </head>
   <body>
     <div id="root"></div>

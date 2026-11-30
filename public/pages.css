@@ -1,0 +1,59 @@
+/* Pages fixes de BeeCook (conditions, confidentialité, mentions légales) : lisibles, légères, sans l'appli. */
+@font-face {
+  font-family: 'Bricolage';
+  src: url(polices/bricolage.woff2) format('woff2-variations');
+  font-weight: 200 800;
+  font-display: swap;
+}
+:root {
+  --miel: #ffd84d; --noir: #0a0a0e; --creme: #fffbef; --cire: #fff1c2; --bord: #efe6cf; --gris: #55555f;
+  --titre: 'Bricolage', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--creme); color: var(--noir); font: 15px/1.6 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+a { color: inherit; text-decoration-color: #c99a00; text-underline-offset: 2px; }
+a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid #c99a00; outline-offset: 2px; border-radius: 4px; }
+
+.haut { position: sticky; top: 0; z-index: 2; background: rgba(255, 251, 239, .92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--bord); }
+.haut-dedans { max-width: 720px; margin: 0 auto; padding: 8px 16px; display: flex; align-items: center; gap: 10px; }
+.marque { display: flex; align-items: center; gap: 7px; font: 800 17px/1 var(--titre); letter-spacing: -0.01em; text-decoration: none; }
+.marque img { width: 30px; height: 25px; filter: drop-shadow(0 2px 3px rgba(10, 10, 14, .25)); }
+.retour { margin-left: auto; font-size: 13px; font-weight: 700; text-decoration: none; background: var(--noir); color: var(--miel); padding: 6px 12px; border-radius: 999px; }
+
+.onglets { max-width: 720px; margin: 0 auto; padding: 0 16px 8px; display: flex; gap: 6px; overflow-x: auto; }
+.onglets a { flex: none; font-size: 12px; font-weight: 600; text-decoration: none; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--bord); background: #fff; }
+.onglets a[aria-current='page'] { background: var(--miel); border-color: #e9b92a; }
+
+main { max-width: 720px; margin: 0 auto; padding: 18px 16px 40px; }
+h1 { font: 800 28px/1.05 var(--titre); letter-spacing: -0.03em; margin: 6px 0 4px; }
+.maj { color: var(--gris); font-size: 12px; margin: 0 0 14px; }
+.resume { background: #fff; border: 1px solid var(--bord); border-radius: 14px; padding: 12px 14px; box-shadow: 0 1px 2px rgba(10, 10, 14, .05), 0 8px 20px rgba(10, 10, 14, .06); }
+.resume p { margin: 0 0 6px; }
+.resume ul { margin: 0; padding-left: 18px; }
+.sommaire { margin: 16px 0 8px; font-size: 13px; }
+.sommaire ol { margin: 4px 0 0; padding-left: 20px; columns: 2; column-gap: 20px; }
+.sommaire a { display: inline-block; padding: 4px 0; }
+@media (max-width: 520px) { .sommaire ol { columns: 1; } }
+h2 { font: 800 19px/1.2 var(--titre); letter-spacing: -0.02em; margin: 26px 0 6px; scroll-margin-top: 90px; }
+h3 { font: 700 15px/1.3 var(--titre); margin: 16px 0 4px; }
+p, li { max-width: 68ch; }
+ul, ol { padding-left: 20px; }
+li { margin: 3px 0; }
+.tableau { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px var(--bord); }
+.tableau th, .tableau td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--bord); }
+.tableau th { background: var(--cire); font-weight: 700; }
+.tableau tr:last-child td { border-bottom: 0; }
+@media (max-width: 560px) {
+  .tableau thead { display: none; }
+  .tableau tr { display: block; border-bottom: 1px solid var(--bord); padding: 6px 0; }
+  .tableau td { display: block; border: 0; padding: 2px 10px; }
+  .tableau td:first-child { font-weight: 700; }
+}
+.encadre { background: var(--cire); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+.mesure { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid var(--bord); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+.mesure input { width: 20px; height: 20px; accent-color: var(--noir); flex: none; }
+.mesure span { font-size: 14px; }
+footer a { display: inline-block; padding: 4px 0; }
+footer { max-width: 720px; margin: 0 auto; padding: 16px 16px 30px; border-top: 1px solid var(--bord); color: var(--gris); font-size: 12px; display: flex; flex-wrap: wrap; gap: 6px 14px; }

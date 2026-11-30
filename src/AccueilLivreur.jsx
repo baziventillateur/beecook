@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import Auth from './Auth.jsx'
 import { useLangue, ChoixLangue } from './langue.jsx'
 import Icone from './IconesLivreur.jsx'
+import LiensLegaux from './LiensLegaux.jsx'
 
 // Page d'accueil de l'appli livreur : ce qu'on y fait, en mots simples, et l'inscription.
 const ROUTE = 'M62 268 C 62 206, 132 214, 150 166 S 236 118, 238 72'
@@ -98,11 +99,11 @@ export default function AccueilLivreur() {
   ]
 
   return (
-    <div className="al">
+    <main className="al">
       <section className="al-hero">
         <header className="al-entete">
           <div className="nav-marque" style={{ display: 'flex' }}>
-            <img src="../logo.png" alt="" />
+            <img src="../logo.png" alt="" width="115" height="96" />
             <span>BeeCook</span>
             <span className="badge">{t('livreur')}</span>
           </div>
@@ -172,6 +173,8 @@ export default function AccueilLivreur() {
               email: t('auth_email'), aide: t('auth_aide'), envoi: t('auth_envoi'), code: t('auth_code'),
               codeEnvoye: (email) => <>{t('auth_code_envoye')} <b dir="ltr">{email}</b>. {t('auth_indesirables')}</>,
               connecter: t('auth_connecter'), verification: t('auth_verification'), changer: t('auth_changer'), incorrect: t('auth_incorrect'),
+              accepte: <>{t('legal_avant')} <a href="../conditions/" target="_blank" rel="noopener">{t('legal_conditions')}</a> {t('legal_et')}{' '}
+                <a href="../confidentialite/" target="_blank" rel="noopener">{t('legal_confidentialite')}</a> {t('legal_fr')}</>,
             }}
             bas={<p className="muted">{t('al_meme_compte')}</p>}
           />
@@ -180,11 +183,12 @@ export default function AccueilLivreur() {
 
       <footer className="al-pied">
         <a href="../">{t('al_lien_beecook')}</a>
+        <LiensLegaux textes={{ conditions: t('legal_conditions'), confidentialite: t('legal_confidentialite'), mentions: t('legal_mentions') }} />
       </footer>
 
       <div className={`al-collant ${collant ? 'visible' : ''}`}>
         <button className="btn miel large" onClick={commencer} tabIndex={collant ? 0 : -1}>{t('commencer_maintenant')}</button>
       </div>
-    </div>
+    </main>
   )
 }

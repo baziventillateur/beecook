@@ -846,8 +846,17 @@ const parcours = {
   },
 }
 
+// Pages légales (en français) : phrase d'accord sous le formulaire de connexion, liens des réglages.
+const legal = {
+  fr: { legal_avant: 'En continuant, tu acceptes les', legal_conditions: 'conditions générales', legal_et: 'et la', legal_confidentialite: 'politique de confidentialité', legal_mentions: 'Mentions légales', legal_fr: '' },
+  en: { legal_avant: 'By continuing, you accept the', legal_conditions: 'terms and conditions', legal_et: 'and the', legal_confidentialite: 'privacy policy', legal_mentions: 'Legal notice', legal_fr: '(in French)' },
+  ar: { legal_avant: 'بالمتابعة، أنت توافق على', legal_conditions: 'الشروط العامة', legal_et: 'و', legal_confidentialite: 'سياسة الخصوصية', legal_mentions: 'إشعار قانوني', legal_fr: '(بالفرنسية)' },
+  es: { legal_avant: 'Al continuar, aceptas las', legal_conditions: 'condiciones generales', legal_et: 'y la', legal_confidentialite: 'política de privacidad', legal_mentions: 'Aviso legal', legal_fr: '(en francés)' },
+  pt: { legal_avant: 'Ao continuar, aceitas as', legal_conditions: 'condições gerais', legal_et: 'e a', legal_confidentialite: 'política de privacidade', legal_mentions: 'Aviso legal', legal_fr: '(em francês)' },
+}
+
 export const TEXTES = {
-  fr: { ...fr, ...colis.fr, ...direct.fr, ...parcours.fr }, en: { ...en, ...colis.en, ...direct.en, ...parcours.en },
-  ar: { ...ar, ...colis.ar, ...direct.ar, ...parcours.ar }, es: { ...es, ...colis.es, ...direct.es, ...parcours.es },
-  pt: { ...pt, ...colis.pt, ...direct.pt, ...parcours.pt },
+  fr: { ...fr, ...colis.fr, ...direct.fr, ...parcours.fr, ...legal.fr }, en: { ...en, ...colis.en, ...direct.en, ...parcours.en, ...legal.en },
+  ar: { ...ar, ...colis.ar, ...direct.ar, ...parcours.ar, ...legal.ar }, es: { ...es, ...colis.es, ...direct.es, ...parcours.es, ...legal.es },
+  pt: { ...pt, ...colis.pt, ...direct.pt, ...parcours.pt, ...legal.pt },
 }

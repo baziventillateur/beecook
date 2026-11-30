@@ -3,6 +3,7 @@ import { ChampInstructions } from './Instructions.jsx'
 import { supabase, photoUrl, euros, dateFr, messageErreur, premierJourPossible, heureCourte, chargerConfig, paiement, livraison, CRENEAUX } from './supabase.js'
 import { PhotoPlat } from './Assiette.jsx'
 import { DerniersAvis } from './Avis.jsx'
+import { telephoneValide, erreurTelephone } from './validation.js'
 
 const VIDE = { prenom: '', telephone: '', adresse: '', code_postal: '', ville: '', complement: '', instructions: '' }
 
@@ -44,7 +45,7 @@ export default function Commander({ plat, user, onRetour, onFait, modeInitial, r
   const maxQ = restantes === null ? 10 : Math.min(10, restantes)
   const complet = restantes === 0
   const total = plat.prix_cents * quantite + (config.paiement_actif ? config.frais_service_cents : 0) + fraisLivraison
-  const adresseComplete = adr.prenom.trim() && adr.telephone.trim().length >= 10 && adr.adresse.trim().length >= 3 && /^\d{5}$/.test(adr.code_postal.trim()) && adr.ville.trim()
+  const adresseComplete = adr.prenom.trim() && telephoneValide(adr.telephone) && adr.adresse.trim().length >= 3 && /^\d{5}$/.test(adr.code_postal.trim()) && adr.ville.trim()
 
   const champ = (cle) => (e) => setAdr({ ...adr, [cle]: e.target.value })
 
@@ -166,8 +167,9 @@ export default function Commander({ plat, user, onRetour, onFait, modeInitial, r
         <div className="carte" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <div className="ligne">
             <label className="champ"><span>Prénom</span><input value={adr.prenom} onChange={champ('prenom')} autoComplete="given-name" /></label>
-            <label className="champ"><span>Téléphone</span><input value={adr.telephone} onChange={champ('telephone')} inputMode="tel" autoComplete="tel" placeholder="06…" /></label>
+            <label className="champ"><span>Téléphone</span><input value={adr.telephone} onChange={champ('telephone')} inputMode="tel" autoComplete="tel" placeholder="06…" maxLength={20} /></label>
           </div>
+          {erreurTelephone(adr.telephone) && <p className="erreur-champ">{erreurTelephone(adr.telephone)}</p>}
           <label className="champ"><span>Adresse (numéro et rue)</span><input value={adr.adresse} onChange={champ('adresse')} autoComplete="street-address" /></label>
           <div className="ligne">
             <label className="champ" style={{ flex: '0 0 34%' }}><span>Code postal</span><input value={adr.code_postal} onChange={champ('code_postal')} inputMode="numeric" maxLength={5} autoComplete="postal-code" /></label>

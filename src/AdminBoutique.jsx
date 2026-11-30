@@ -68,7 +68,7 @@ function FormProduit({ produit, onFin }) {
     <div className="carte" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       <b style={{ fontSize: 13 }}>{produit ? 'Modifier le produit' : 'Nouveau produit'}</b>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <div className="produit"><div className="visuel">{apercu ? <img src={apercu} alt="" /> : '📷'}</div></div>
+        <div className="produit"><div className="visuel">{apercu ? <img src={apercu} alt="Aperçu de la photo du produit" /> : '📷'}</div></div>
         <label className="btn clair petit" style={{ cursor: 'pointer' }}>
           {apercu ? 'Changer la photo' : 'Ajouter une photo'}
           <input type="file" accept="image/*" hidden onChange={(e) => { const x = e.target.files?.[0]; if (x) { setPhoto(x); setApercu(URL.createObjectURL(x)) } }} />

@@ -184,7 +184,7 @@ export default function SelfieDirect({ onPhoto, onFermer, onSecours }) {
 
       <div className="selfie-cadre" ref={cadre}>
         <video ref={video} playsInline muted autoPlay className={etat === 'apercu' ? 'cache' : ''} />
-        {photo && <img src={photo.url} alt="" className="selfie-photo" />}
+        {photo && <img src={photo.url} alt={t('selfie_ecran_titre')} className="selfie-photo" />}
         <svg className={`selfie-masque ${couleur}`} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <defs>
             <mask id="selfie-trou">

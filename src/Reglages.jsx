@@ -2,6 +2,7 @@ import { supabase } from './supabase.js'
 import ActiverNotifs from './ActiverNotifs.jsx'
 import Installer from './Installer.jsx'
 import Icone from './IconesLivreur.jsx'
+import LiensLegaux from './LiensLegaux.jsx'
 
 /* global __VERSION__ */
 
@@ -39,7 +40,8 @@ export default function Reglages({ user, nbColis, onColis, estLivreur }) {
       </div>
 
       <button className="btn clair" onClick={() => supabase.auth.signOut()}>Déconnexion</button>
-      <p className="muted" style={{ textAlign: 'center' }}>BeeCook v{__VERSION__} · une question : contact@beecook.fr</p>
+      <p className="muted" style={{ textAlign: 'center' }}>BeeCook v{__VERSION__} · une question : <a href="mailto:contact@beecook.fr" style={{ color: 'inherit' }}>contact@beecook.fr</a></p>
+      <LiensLegaux />
     </div>
   )
 }

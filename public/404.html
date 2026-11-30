@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#FFD84D">
+  <title>Page introuvable — BeeCook</title>
+  <script>
+    // Sur l'adresse GitHub, BeeCook est dans un sous-dossier ; sur son propre domaine, à la racine.
+    var BASE = /github\.io$/.test(location.hostname) ? '/' + (location.pathname.split('/')[1] || '') + '/' : '/'
+    if (location.protocol === 'http:' && !/^(localhost|127\.)/.test(location.hostname)) location.replace('https:' + location.href.slice(5))
+    // Un lien qui porte une connexion, un suivi, un paiement ou une invitation ramène à l'appli avec ses paramètres.
+    else if (/(access_token|refresh_token|[?&](code|suivi|c|p|paiement|versement|onglet)=)/.test(location.search + location.hash)) {
+      var livreur = location.pathname.indexOf('/livreur') >= 0 ? 'livreur/' : ''
+      location.replace(BASE + livreur + location.search + location.hash)
+    }
+  </script>
+  <link rel="icon" type="image/png" href="/beecook/favicon.png">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+      background: radial-gradient(520px 360px at 50% 30%, #ffe9a3 0%, rgba(255, 233, 163, 0) 70%), #fffbef;
+      color: #0a0a0e; font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; text-align: center; }
+    .boite { max-width: 360px; }
+    .abeille { width: 120px; height: 100px; filter: drop-shadow(0 14px 16px rgba(10, 10, 14, .25)); animation: vol 3.2s ease-in-out infinite; }
+    @keyframes vol { 50% { transform: translate(6px, -8px) rotate(-4deg); } }
+    @media (prefers-reduced-motion: reduce) { .abeille { animation: none; } }
+    .code { font-weight: 800; font-size: 12px; letter-spacing: .04em; color: #8a6a00; margin: 14px 0 2px; }
+    h1 { font-size: 24px; line-height: 1.1; letter-spacing: -0.02em; margin: 0 0 8px; }
+    p { margin: 0 0 18px; color: #55555f; }
+    a.btn { display: inline-block; background: #0a0a0e; color: #ffd84d; font-weight: 800; text-decoration: none; padding: 11px 20px; border-radius: 999px;
+      box-shadow: 0 2px 4px rgba(10, 10, 14, .1), 0 12px 24px rgba(10, 10, 14, .18); }
+    a.btn:focus-visible { outline: 3px solid #c99a00; outline-offset: 3px; }
+    .liens { margin-top: 16px; font-size: 13px; }
+    .liens a { color: inherit; margin: 0 6px; }
+  </style>
+</head>
+<body>
+  <div class="boite">
+    <img class="abeille" id="abeille" alt="" width="120" height="100">
+    <div class="code">Erreur 404</div>
+    <h1>Cette page n’existe pas.</h1>
+    <p>Le lien est peut-être incomplet ou la page a changé d’adresse. Les plats, eux, sont toujours là.</p>
+    <a class="btn" id="accueil" href="/beecook/">Retour à l’accueil</a>
+    <div class="liens"><a id="livreur" href="/beecook/livreur/">Appli livreur</a> · <a href="mailto:contact@beecook.fr">Nous écrire</a></div>
+  </div>
+  <script>
+    document.getElementById('abeille').src = BASE + 'partage/abeille.png'
+    document.getElementById('accueil').href = BASE
+    document.getElementById('livreur').href = BASE + 'livreur/'
+    document.querySelector('link[rel=icon]').href = BASE + 'favicon.png'
+  </script>
+</body>
+</html>

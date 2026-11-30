@@ -10,6 +10,7 @@ import { IconeBoutique } from './Icones.jsx'
 import { coordonneesAdresse } from './geo.js'
 import { lienVitrine, Partager } from './Vitrine.jsx'
 import { CATEGORIES, ETIQUETTES } from './categories.js'
+import { telephoneValide, erreurTelephone } from './validation.js'
 
 const CHARTE = [
   'Je déclare les allergènes présents dans chaque plat, et je les indique sur la fiche.',
@@ -226,9 +227,10 @@ function AdresseCuisine({ profil, onProfil }) {
         <label className="champ"><span>Ville</span><input value={f.ville} onChange={champ('ville')} /></label>
       </div>
       <div className="ligne">
-        <label className="champ"><span>Téléphone</span><input value={f.telephone} onChange={champ('telephone')} inputMode="tel" placeholder="06…" /></label>
+        <label className="champ"><span>Téléphone</span><input value={f.telephone} onChange={champ('telephone')} inputMode="tel" autoComplete="tel" placeholder="06…" maxLength={20} /></label>
         <label className="champ"><span>Étage, code (facultatif)</span><input value={f.complement} onChange={champ('complement')} /></label>
       </div>
+      {erreurTelephone(f.telephone) && <p className="erreur-champ">{erreurTelephone(f.telephone)}</p>}
       <ChampInstructions valeur={f.instructions} onChange={(v) => setF({ ...f, instructions: v })}
         aide="Vu seulement par le client qui a payé et par le livreur qui vient chercher le plat." />
       <label className="interrupteur">
@@ -238,7 +240,7 @@ function AdresseCuisine({ profil, onProfil }) {
       {erreur && <div className="bandeau alerte">{erreur}</div>}
       <div style={{ display: 'flex', gap: 8 }}>
         {adresse && <button className="btn clair petit" onClick={() => setEdition(false)}>Annuler</button>}
-        <button className="btn petit" disabled={occupe || f.adresse.trim().length < 3 || !/^\d{5}$/.test(f.code_postal.trim()) || !f.ville.trim() || f.telephone.trim().length < 10} onClick={enregistrer}>
+        <button className="btn petit" disabled={occupe || f.adresse.trim().length < 3 || !/^\d{5}$/.test(f.code_postal.trim()) || !f.ville.trim() || !telephoneValide(f.telephone)} onClick={enregistrer}>
           {occupe ? 'Enregistrement…' : 'Enregistrer'}
         </button>
       </div>
@@ -494,7 +496,7 @@ function FormPlat({ user, plat, onFin }) {
       <h1>{plat ? 'Modifier le plat' : 'Décris ton plat'}</h1>
       <label className="carte" style={{ display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer', borderStyle: 'dashed', borderColor: 'var(--noir)' }}>
         <div className="plat"><div className="vignette" style={{ width: 64, height: 64 }}>
-          {apercu ? <img src={apercu} alt="Aperçu" /> : <div style={{ width: '100%', height: '100%', background: 'var(--miel)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, fontWeight: 800 }}>+</div>}
+          {apercu ? <img src={apercu} alt="Aperçu de la photo du plat" /> : <div style={{ width: '100%', height: '100%', background: 'var(--miel)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, fontWeight: 800 }}>+</div>}
         </div></div>
         <div>
           <b>{apercu ? 'Changer la photo' : 'Ajoute une photo'}</b>

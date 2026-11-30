@@ -114,7 +114,7 @@ function ChampDocument({ chemin, userId, nom, pdf = false, illustration, conseil
     <div className="document">
       {chemin ? (
         <div className="document-apercu">
-          {estPdf ? <div className="document-pdf"><Icone nom="document" taille={40} /><b>PDF</b></div> : url ? <img src={url} alt="" /> : <div className="document-pdf" />}
+          {estPdf ? <div className="document-pdf"><Icone nom="document" taille={40} /><b>PDF</b></div> : url ? <img src={url} alt={nom || t('document_recu')} /> : <div className="document-pdf" />}
           <span className="document-ok"><Icone nom="check" taille={18} epaisseur={3} /></span>
         </div>
       ) : (
@@ -480,7 +480,7 @@ export default function DossierLivreur({ livreur, compte, userId, onRecharger, o
             <p className="dossier-aide">{t('selfie_ecran_aide')}</p>
             {chemins.photo_path ? (
               <div className="selfie-resultat">
-                <div className="selfie-rond">{selfieUrl && <img src={selfieUrl} alt="" />}<span className="document-ok"><Icone nom="check" taille={18} epaisseur={3} /></span></div>
+                <div className="selfie-rond">{selfieUrl && <img src={selfieUrl} alt={t('selfie_ecran_titre')} />}<span className="document-ok"><Icone nom="check" taille={18} epaisseur={3} /></span></div>
                 <p className="document-bravo"><Icone nom="check" taille={16} epaisseur={2.6} /> {t('selfie_ok')}</p>
               </div>
             ) : (

@@ -39,7 +39,7 @@ function Piece({ titre, chemin }) {
   if (!chemin) return <div className="piece-admin manquante"><span>{titre}</span><em>manquante</em></div>
   return (
     <a className="piece-admin" href={url || undefined} target="_blank" rel="noreferrer">
-      {chemin.endsWith('.pdf') ? <span className="pdf">PDF</span> : url ? <img src={url} alt="" /> : <span className="muted">…</span>}
+      {chemin.endsWith('.pdf') ? <span className="pdf">PDF</span> : url ? <img src={url} alt="Document fourni par le livreur" /> : <span className="muted">…</span>}
       <em>{titre}</em>
     </a>
   )

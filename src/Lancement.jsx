@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase, configManquante, messageErreur } from './supabase.js'
 import { RACINE } from './chemins.js'
 import Auth from './Auth.jsx'
+import LiensLegaux from './LiensLegaux.jsx'
 import { Inscription } from './Cuisiner.jsx'
 import { pushPossible, pushActif, activerPush } from './push.js'
 
@@ -32,7 +33,7 @@ function Offre() {
 function Accueil() {
   const intro = (
     <>
-      <img src={`${RACINE}logo.png`} alt="BeeCook" style={{ height: 64, alignSelf: 'flex-start', filter: 'drop-shadow(0 6px 8px rgba(10,10,14,.3))' }} />
+      <img src={`${RACINE}logo.png`} alt="BeeCook" width="115" height="96" style={{ height: 64, alignSelf: 'flex-start', filter: 'drop-shadow(0 6px 8px rgba(10,10,14,.3))' }} />
       <span className="badge" style={{ alignSelf: 'flex-start', marginTop: 10 }}>Bientôt près de chez toi</span>
       <h1 style={{ fontSize: 24 }}>BeeCook ouvre bientôt. Sois parmi les premiers.</h1>
       <p className="muted" style={{ fontSize: 13 }}>Des plats faits maison, préparés par des cuisinières de ton quartier.</p>
@@ -325,6 +326,7 @@ function Parcours({ user }) {
             <button className="lien" onClick={() => setEtape('installer')}>Installer l’appli / notifications</button>
             <button className="lien" onClick={() => setEtape('profil')}>Changer de profil</button>
           </div>
+          <LiensLegaux />
         </>
       )}
     </>
@@ -348,7 +350,7 @@ export default function Lancement() {
   return (
     <div className="appli">
       <header className="entete">
-        <div className="marque"><img src={`${RACINE}logo.png`} alt="" /><span>BeeCook</span></div>
+        <div className="marque"><img src={`${RACINE}logo.png`} alt="" width="115" height="96" /><span>BeeCook</span></div>
         <button className="btn clair petit" onClick={() => supabase.auth.signOut()}>Déconnexion</button>
       </header>
       <main className="contenu" style={{ paddingBottom: 28 }}>

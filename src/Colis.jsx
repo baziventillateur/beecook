@@ -391,7 +391,7 @@ export function SuiviPublic({ jeton }) {
   return (
     <div className="appli appli-seule">
       <header className="entete" style={{ position: 'sticky' }}>
-        <div className="marque" style={{ display: 'flex' }}><img src="./logo.png" alt="" /><span>BeeCook</span></div>
+        <div className="marque" style={{ display: 'flex' }}><img src="./logo.png" alt="" width="115" height="96" /><span>BeeCook</span></div>
         <a className="btn clair petit" href="./">Ouvrir BeeCook</a>
       </header>
       <main className="contenu" style={{ paddingBottom: 28 }}>

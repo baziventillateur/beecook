@@ -10,6 +10,7 @@ import Cloche from './Cloche.jsx'
 import Vitrine from './Vitrine.jsx'
 import { NotationsEnAttente } from './Avis.jsx'
 import Reglages from './Reglages.jsx'
+import LiensLegaux from './LiensLegaux.jsx'
 import Colis, { SuiviPublic } from './Colis.jsx'
 import { lireCache, ecrireCache, erreurReseau, useEnLigne, useFileActions } from './resilience.js'
 
@@ -94,19 +95,20 @@ function Visiteur() {
   const [connexion, setConnexion] = useState(!slug)
   if (connexion) {
     return slug
-      ? <Auth intro={<><img src="./logo.png" alt="BeeCook" style={{ height: 48, alignSelf: 'flex-start' }} /><h1 style={{ marginTop: 14 }}>Connecte-toi pour commander</h1><p className="muted">Ton adresse e-mail suffit : on t’envoie un code. Tu reviens ensuite sur la page de la cuisinière.</p></>}
+      ? <Auth intro={<><img src="./logo.png" alt="BeeCook" width="115" height="96" style={{ height: 48, alignSelf: 'flex-start' }} /><h1 style={{ marginTop: 14 }}>Connecte-toi pour commander</h1><p className="muted">Ton adresse e-mail suffit : on t’envoie un code. Tu reviens ensuite sur la page de la cuisinière.</p></>}
           bas={<button className="lien" style={{ marginTop: 'auto' }} onClick={() => setConnexion(false)}>‹ Revenir à la page de la cuisinière</button>} />
       : <Auth />
   }
   return (
     <div className="appli appli-seule">
       <header className="entete" style={{ position: 'sticky' }}>
-        <div className="marque" style={{ display: 'flex' }}><img src="./logo.png" alt="" /><span>BeeCook</span></div>
+        <div className="marque" style={{ display: 'flex' }}><img src="./logo.png" alt="" width="115" height="96" /><span>BeeCook</span></div>
         <button className="btn petit" onClick={() => setConnexion(true)}>Se connecter</button>
       </header>
       <main className="contenu" style={{ paddingBottom: 28, maxWidth: 1180, margin: '0 auto', width: '100%' }}>
         <Vitrine slug={slug} onCommander={() => setConnexion(true)} />
         <p className="muted" style={{ textAlign: 'center', marginTop: 10 }}>BeeCook : des plats faits maison, commandés la veille, près de chez toi.</p>
+        <LiensLegaux />
       </main>
     </div>
   )
@@ -212,7 +214,7 @@ function Espace({ user }) {
     <div className="appli">
       <header className="entete">
         <div className="marque">
-          <img src="./logo.png" alt="" />
+          <img src="./logo.png" alt="" width="115" height="96" />
           <span>BeeCook</span>
           <span className="version">v{__VERSION__}</span>
         </div>
@@ -276,7 +278,7 @@ function Espace({ user }) {
 
       <nav className="nav" aria-label="Navigation">
         <div className="nav-marque">
-          <img src="./logo.png" alt="" />
+          <img src="./logo.png" alt="" width="115" height="96" />
           <span>BeeCook</span>
           <span className="version">v{__VERSION__}</span>
         </div>

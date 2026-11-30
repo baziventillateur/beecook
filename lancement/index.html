@@ -2,18 +2,31 @@
 <html lang="fr">
   <head>
     <meta charset="utf-8" />
+    <script>
+      // Toujours en HTTPS (garde-fou si l'adresse est tapée en http://).
+      if (location.protocol === 'http:' && !/^(localhost|127\.|192\.168\.)/.test(location.hostname)) location.replace('https:' + location.href.slice(5))
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#FFD84D" />
+    <title>BeeCook ouvre bientôt — inscris-toi pour l'ouverture</title>
     <meta name="description" content="BeeCook ouvre bientôt : des plats faits maison par des cuisinières près de chez toi. Inscris-toi pour l'ouverture et gagne -50 % sur ton premier plat." />
+    <link rel="canonical" href="%SITE%lancement/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="BeeCook" />
+    <meta property="og:locale" content="fr_FR" />
+    <meta property="og:url" content="%SITE%lancement/" />
     <meta property="og:title" content="BeeCook ouvre bientôt" />
-    <meta property="og:description" content="Des plats faits maison par des cuisinières près de chez toi. Inscris-toi pour l'ouverture." />
-    <meta property="og:image" content="https://baziventillateur.github.io/beecook/icon-512.png" />
+    <meta property="og:description" content="Des plats faits maison par des cuisinières près de chez toi. Inscris-toi pour l'ouverture : -50 % sur ton premier plat." />
+    <meta property="og:image" content="%SITE%partage/og-lancement.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="BeeCook ouvre bientôt : -50 % sur ton premier plat." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="BeeCook ouvre bientôt" />
+    <meta name="twitter:description" content="Des plats faits maison par des cuisinières près de chez toi. Inscris-toi pour l'ouverture : -50 % sur ton premier plat." />
+    <meta name="twitter:image" content="%SITE%partage/og-lancement.jpg" />
     <link rel="icon" type="image/png" href="../favicon.png" />
     <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&display=swap" />
-    <title>BeeCook ouvre bientôt — inscris-toi pour l'ouverture</title>
   </head>
   <body>
     <div id="root"></div>

@@ -88,7 +88,7 @@ export function ChoixLangue({ sombre = false, court = false }) {
   }, [ouvert])
   return (
     <div className={`choix-langue ${sombre ? 'sombre' : ''}`} ref={boite}>
-      <button className="choix-langue-bouton" onClick={() => setOuvert(!ouvert)} aria-expanded={ouvert} aria-label={t('langue')}>
+      <button className="choix-langue-bouton" onClick={() => setOuvert(!ouvert)} aria-expanded={ouvert} title={t('langue')}>
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
           <circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z" />
         </svg>
