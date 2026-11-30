@@ -10,6 +10,7 @@ import { FournisseurLangue, useLangue, ChoixLangue } from './langue.jsx'
 import Icone from './IconesLivreur.jsx'
 import { usePartagePosition, usePositionActif } from './direct.js'
 import { pushPossible, pushActif, activerPush } from './push.js'
+import { useEnLigne, useFileActions } from './resilience.js'
 
 /* global __VERSION__ */
 
@@ -74,10 +75,25 @@ function Cadre({ children }) {
 
 function Espace({ user }) {
   const { t, euros, date } = useLangue()
-  const { donnees, charger, agir, accepter, occupe, erreur } = useCourses()
+  const { donnees, charger, agir, accepter, horsLigne, occupe, erreur, info, setInfo } = useCourses(user.id)
+  const enLigne = useEnLigne()
   const [verif, setVerif] = useState(null)
   const [bravo, setBravo] = useState(null)
-  const [onglet, setOnglet] = useState('courses')
+  const [alerte, setAlerte] = useState('')
+  // Garde-fou : après un plantage ou une fermeture, on revient sur le même onglet (et sur « En cours » s'il y a une course).
+  const [onglet, setOnglet] = useState(() => {
+    try { return sessionStorage.getItem('beecook-livreur-onglet') || null } catch { return null }
+  })
+  // Actions faites sans réseau, renvoyées toutes seules : on montre le résultat quand il arrive.
+  const enAttente = useFileActions((a, r) => {
+    if (a.params?.p_etape === 'livree') {
+      if (r.data?.ok) livre(r.data.gain_cents ?? 0)
+      else if (r.data && !r.data.ok) setAlerte(r.data.bloque ? t('code_bloque') : t('code_faux_plus_tard'))
+      else if (r.error) setAlerte(r.error.message)
+    } else if (r.error) setAlerte(r.error.message)
+    setInfo('')
+    charger()
+  })
   // dossier : écran ouvert du dossier ; pause : dossier mis de côté ; premiersPas : installation et notifications.
   const [dossier, setDossier] = useState(RETOUR_STRIPE ? 'paiement' : null)
   const [pause, setPause] = useState(false)
@@ -120,13 +136,26 @@ function Espace({ user }) {
 
   function aller(o) {
     setOnglet(o)
+    try { sessionStorage.setItem('beecook-livreur-onglet', o) } catch { /* stockage bloqué */ }
     window.scrollTo(0, 0)
   }
+  // Première ouverture (ou retour après un plantage) : directement sur la course en cours s'il y en a une.
+  useEffect(() => {
+    if (onglet === null && donnees !== undefined) setOnglet(enCoursNb > 0 ? 'encours' : 'courses')
+  }, [donnees === undefined, onglet])
 
   const textesInstaller = { deja: t('installee'), ailleurs: t('installer_ailleurs'), titre: t('installer_titre'), android: t('installer_android'), ios: t('installer_ios'), bouton: t('installer') }
   const textesNotifs = { actives: t('notifs_actives'), impossible: t('notifs_impossible'), titre: t('notifs_titre'), bouton: t('activer') }
 
-  if (donnees === undefined) return <main className="ecran-centre"><p className="muted">{t('chargement')}</p></main>
+  if (donnees === undefined) {
+    return (
+      <main className="ecran-centre">
+        {horsLigne || !enLigne
+          ? <div className="carte" style={{ maxWidth: 340, textAlign: 'center' }}><b>{t('hors_ligne_titre')}</b><p className="muted">{t('hors_ligne_premier')}</p></div>
+          : <p className="muted">{erreur || t('chargement')}</p>}
+      </main>
+    )
+  }
 
   const incomplet = !donnees || donnees.livreur.statut === 'incomplet'
 
@@ -210,6 +239,15 @@ function Espace({ user }) {
       </header>
 
       <main className="contenu">
+        {(horsLigne || !enLigne) && <div className="bandeau hors-ligne" role="status"><b>{t('hors_ligne_titre')}</b> {t('hors_ligne')}</div>}
+        {enAttente.length > 0 && (
+          <div className="bandeau info" role="status">
+            <b>{t('actions_attente', { n: enAttente.length })}</b>
+            {enAttente.map((a) => <div key={a.id} className="muted">· {a.libelle}</div>)}
+          </div>
+        )}
+        {info === 'attente' && enAttente.length === 0 && <div className="bandeau info">{t('action_gardee')}</div>}
+        {alerte && <button className="bandeau alerte" style={{ border: 0, textAlign: 'start', width: '100%' }} onClick={() => setAlerte('')}>{alerte}</button>}
         {erreur && <div className="bandeau alerte">{erreur}</div>}
         {v.statut === 'en_verification' && (
           <div className="bandeau info"><b>{t('verification_titre')}</b> {t('verification_texte')}</div>

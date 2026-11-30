@@ -4,6 +4,10 @@ import ChampAdresse from './ChampAdresse.jsx'
 import SuiviAnime, { useSuiviColis, heureCourte } from './SuiviAnime.jsx'
 import { useSuiviDirect } from './direct.js'
 import { ChampInstructions } from './Instructions.jsx'
+import { lireCache, ecrireCache, erreurReseau } from './resilience.js'
+
+// Garde-fou : l'envoi en cours de saisie est gardé sur le téléphone (24 h) ; après un plantage, on reprend où on en était.
+const CLE_BROUILLON = 'beecook-colis-brouillon'
 import Icone from './IconesLivreur.jsx'
 
 // Envoyer un colis : un livreur BeeCook le récupère et le livre (option rangée dans les réglages).
@@ -56,16 +60,20 @@ function Boite({ echelle, actif }) {
 
 function NouvelEnvoi({ tarifs, onCree, onAnnuler }) {
   const memo = useMemo(() => { try { return JSON.parse(localStorage.getItem(CLE_EXPEDITEUR) || '{}') } catch { return {} } }, [])
-  const [etape, setEtape] = useState(0)
-  const [taille, setTaille] = useState('')
-  const [contenu, setContenu] = useState('')
-  const [interdit, setInterdit] = useState(false)
-  const [depart, setDepart] = useState(memo.depart || null)
-  const [f, setF] = useState({ dep_nom: memo.nom || '', dep_telephone: memo.telephone || '', dep_complement: memo.complement || '', dep_instructions: memo.instructions || '', dest_nom: '', dest_telephone: '', dest_email: '', dest_complement: '', dest_instructions: '' })
-  const [arrivee, setArrivee] = useState(null)
-  const [quand, setQuand] = useState('vite')
-  const [jour, setJour] = useState(0)
-  const [heure, setHeure] = useState('')
+  const b = useMemo(() => lireCache(CLE_BROUILLON, 24) || {}, [])
+  const [etape, setEtape] = useState(b.etape || 0)
+  const [taille, setTaille] = useState(b.taille || '')
+  const [contenu, setContenu] = useState(b.contenu || '')
+  const [interdit, setInterdit] = useState(!!b.interdit)
+  const [depart, setDepart] = useState(b.depart || memo.depart || null)
+  const [f, setF] = useState(b.f || { dep_nom: memo.nom || '', dep_telephone: memo.telephone || '', dep_complement: memo.complement || '', dep_instructions: memo.instructions || '', dest_nom: '', dest_telephone: '', dest_email: '', dest_complement: '', dest_instructions: '' })
+  const [arrivee, setArrivee] = useState(b.arrivee || null)
+  const [quand, setQuand] = useState(b.quand || 'vite')
+  const [jour, setJour] = useState(b.jour || 0)
+  const [heure, setHeure] = useState(b.heure || '')
+  useEffect(() => {
+    ecrireCache(CLE_BROUILLON, { etape: Math.min(etape, 3), taille, contenu, interdit, depart, f, arrivee, quand, jour, heure })
+  }, [etape, taille, contenu, interdit, depart, f, arrivee, quand, jour, heure])
   const [occupe, setOccupe] = useState(false)
   const [erreur, setErreur] = useState('')
   const champ = (cle) => (e) => setF({ ...f, [cle]: e.target.value })
@@ -96,7 +104,11 @@ function NouvelEnvoi({ tarifs, onCree, onAnnuler }) {
       dest_adresse: arrivee.rue || arrivee.label, dest_code_postal: arrivee.codePostal, dest_ville: arrivee.ville, dest_lat: arrivee.lat, dest_lng: arrivee.lng,
       retrait_at: retrait.toISOString(),
     } })
-    if (error) { setOccupe(false); return setErreur(messageErreur(error)) }
+    if (error) {
+      setOccupe(false)
+      return setErreur(erreurReseau(error) ? 'Pas de connexion : ton envoi est gardé. Réessaie dès que le réseau revient.' : messageErreur(error))
+    }
+    try { localStorage.removeItem(CLE_BROUILLON) } catch { /* stockage bloqué */ }
     const r = await paiement('colis_payer', { colis_id: data.id })
     if (r?.url) return window.location.assign(r.url)
     setOccupe(false)
@@ -289,17 +301,22 @@ export function CarteColis({ c, onRecharger }) {
 }
 
 export default function Colis({ retour, onRetour }) {
-  const [tarifs, setTarifs] = useState(null)
-  const [liste, setListe] = useState(null)
-  const [nouveau, setNouveau] = useState(false)
+  const [tarifs, setTarifs] = useState(() => lireCache('beecook-colis-tarifs', 24 * 7))
+  const [liste, setListe] = useState(() => lireCache('beecook-mes-colis'))
+  const [nouveau, setNouveau] = useState(() => !!lireCache(CLE_BROUILLON, 24))
   const [info, setInfo] = useState(retour || '')
   const [toutes, setToutes] = useState(false)
 
   function charger() {
-    supabase.rpc('mes_colis').then(({ data }) => setListe(Array.isArray(data) ? data : []))
+    supabase.rpc('mes_colis').then(({ data, error }) => {
+      if (error) return
+      const l = Array.isArray(data) ? data : []
+      setListe(l)
+      ecrireCache('beecook-mes-colis', l)
+    })
   }
   useEffect(() => {
-    supabase.rpc('colis_tarifs').then(({ data }) => setTarifs(data || null))
+    supabase.rpc('colis_tarifs').then(({ data, error }) => { if (!error) { setTarifs(data || null); ecrireCache('beecook-colis-tarifs', data || null) } })
     charger()
     // Filet de sécurité : chaque envoi en cours se met à jour en direct et recharge la liste quand son état change.
     const minuteur = setInterval(charger, 60000)
@@ -327,7 +344,7 @@ export default function Colis({ retour, onRetour }) {
       {info && <div className={`bandeau ${info.startsWith('Paiement reçu') ? 'info' : 'alerte'}`}>{info}</div>}
       {tarifs && !tarifs.actif && <div className="bandeau alerte">L’envoi de colis n’est pas encore ouvert.</div>}
       {nouveau && tarifs?.actif && (
-        <NouvelEnvoi tarifs={tarifs} onAnnuler={() => setNouveau(false)}
+        <NouvelEnvoi tarifs={tarifs} onAnnuler={() => { try { localStorage.removeItem(CLE_BROUILLON) } catch { /* stockage bloqué */ } setNouveau(false) }}
           onCree={(id, message) => { setNouveau(false); setInfo(message); charger() }} />
       )}
       {!nouveau && (
@@ -357,8 +374,12 @@ export default function Colis({ retour, onRetour }) {
 
 // Page publique du destinataire (?suivi=…) : l'avancement, sans adresse ni téléphone.
 export function SuiviPublic({ jeton }) {
-  const [c, setC] = useState(undefined)
-  const charger = () => supabase.rpc('colis_suivi', { p_jeton: jeton }).then(({ data }) => setC(data || null))
+  const [c, setC] = useState(() => lireCache(`beecook-suivi-${jeton}`) ?? undefined)
+  const charger = () => supabase.rpc('colis_suivi', { p_jeton: jeton }).then(({ data, error }) => {
+    if (error) return
+    setC(data || null)
+    ecrireCache(`beecook-suivi-${jeton}`, data || null)
+  })
   useEffect(() => {
     charger()
     const minuteur = setInterval(charger, 60000)

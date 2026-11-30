@@ -11,6 +11,7 @@ import Vitrine from './Vitrine.jsx'
 import { NotationsEnAttente } from './Avis.jsx'
 import Reglages from './Reglages.jsx'
 import Colis, { SuiviPublic } from './Colis.jsx'
+import { lireCache, ecrireCache, erreurReseau, useEnLigne, useFileActions } from './resilience.js'
 
 // reglages et colis ne sont pas dans la barre : on y arrive par la roue des réglages (ou une notification).
 const ONGLETS = ['decouvrir', 'commandes', 'cuisiner', 'admin', 'reglages', 'colis']
@@ -112,15 +113,25 @@ function Visiteur() {
 }
 
 function Espace({ user }) {
-  const [onglet, setOnglet] = useState(() => ongletDepuisUrl() || (new URLSearchParams(window.location.search).get('paiement') ? 'commandes' : 'decouvrir'))
+  // Garde-fou : après un plantage ou une fermeture, on revient sur le même onglet (s'il date de moins de 6 h).
+  const [onglet, setOnglet] = useState(() => ongletDepuisUrl() || (new URLSearchParams(window.location.search).get('paiement') ? 'commandes' : lireCache('beecook-onglet', 6) || 'decouvrir'))
+  const cleProfil = `beecook-profil-${user.id}`
+  const profilGarde = lireCache(cleProfil, 24 * 30) || {}
+  const enLigne = useEnLigne()
+  // Actions de la cuisinière faites sans réseau (remise au livreur, code du client) : renvoyées toutes seules.
+  const [alerteFile, setAlerteFile] = useState('')
+  const enAttente = useFileActions((a, r) => {
+    if (r.error) setAlerteFile(`${a.libelle} : ${r.error.message}`)
+    else if (r.data && r.data.ok === false) setAlerteFile(`${a.libelle} : ${r.data.bloque ? 'trop d’essais, contacte BeeCook.' : 'code incorrect, redemande-le au client.'}`)
+  })
   const [retourPaiement, setRetourPaiement] = useState(null)
   const [retourBoutique, setRetourBoutique] = useState(null)
-  const [estLivreur, setEstLivreur] = useState(false)
+  const [estLivreur, setEstLivreur] = useState(!!profilGarde.livreur)
   const [plat, setPlat] = useState(null)
   const [modePrefere, setModePrefere] = useState('tous')
   const [vitrine, setVitrine] = useState(vitrineDemandee)
-  const [admin, setAdmin] = useState(false)
-  const [estCuisiniere, setEstCuisiniere] = useState(false)
+  const [admin, setAdmin] = useState(!!profilGarde.admin)
+  const [estCuisiniere, setEstCuisiniere] = useState(!!profilGarde.cuisiniere)
   const [schemaFerme, setSchemaFerme] = useState(false)
   const [confirmation, setConfirmation] = useState(null)
   const [retourColis, setRetourColis] = useState('')
@@ -129,9 +140,11 @@ function Espace({ user }) {
   useEffect(() => {
     const signaler = () => supabase.rpc('touch').then(({ error }) => setSchemaFerme(schemaNonExpose(error)))
     signaler()
-    supabase.rpc('is_admin').then(({ data }) => setAdmin(data === true))
-    supabase.from('cuisinieres').select('user_id').eq('user_id', user.id).maybeSingle().then(({ data }) => setEstCuisiniere(!!data))
-    supabase.from('livreurs').select('user_id').eq('user_id', user.id).maybeSingle().then(({ data }) => setEstLivreur(!!data))
+    // Sans réseau, on garde ce qu'on savait (on ne fait jamais disparaître l'espace cuisinière par erreur).
+    const garder = (champ, valeur) => ecrireCache(cleProfil, { ...(lireCache(cleProfil, 24 * 30) || {}), [champ]: valeur })
+    supabase.rpc('is_admin').then(({ data, error }) => { if (!erreurReseau(error)) { setAdmin(data === true); garder('admin', data === true) } })
+    supabase.from('cuisinieres').select('user_id').eq('user_id', user.id).maybeSingle().then(({ data, error }) => { if (!erreurReseau(error)) { setEstCuisiniere(!!data); garder('cuisiniere', !!data) } })
+    supabase.from('livreurs').select('user_id').eq('user_id', user.id).maybeSingle().then(({ data, error }) => { if (!erreurReseau(error)) { setEstLivreur(!!data); garder('livreur', !!data) } })
     const minuteur = setInterval(signaler, 2 * 60 * 1000)
     // Appui sur une notification alors que l'appli est déjà ouverte.
     const message = (e) => {
@@ -188,6 +201,7 @@ function Espace({ user }) {
     setRetourBoutique(null)
     setRetourColis('')
     setOnglet(o)
+    ecrireCache('beecook-onglet', o)
     window.scrollTo(0, 0)
   }
 
@@ -213,6 +227,13 @@ function Espace({ user }) {
       </header>
 
       <main className="contenu">
+        {!enLigne && <div className="bandeau hors-ligne" role="status"><b>Pas de connexion.</b> Tu vois les dernières infos enregistrées (ton code de remise aussi). Tout reprend tout seul dès que le réseau revient.</div>}
+        {enAttente.length > 0 && (
+          <div className="bandeau info" role="status"><b>{enAttente.length} action{enAttente.length > 1 ? 's' : ''} en attente de réseau</b>, envoyée{enAttente.length > 1 ? 's' : ''} toute{enAttente.length > 1 ? 's' : ''} seule{enAttente.length > 1 ? 's' : ''} dès qu’il revient :
+            {enAttente.map((a) => <div key={a.id}>· {a.libelle}</div>)}
+          </div>
+        )}
+        {alerteFile && <button className="bandeau alerte" style={{ border: 0, textAlign: 'start', width: '100%' }} onClick={() => setAlerteFile('')}>{alerteFile}</button>}
         {schemaFerme && (
           <div className="bandeau alerte">
             <b>Réglage Supabase à faire :</b> ajoute le schéma « beecook » aux schémas exposés de l’API (projet covoitgo), sinon l’appli ne peut pas lire ses données.

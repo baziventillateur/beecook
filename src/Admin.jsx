@@ -4,16 +4,18 @@ import { Liste, Kpi, euroAdmin } from './AdminCommun.jsx'
 import AdminLivraison from './AdminLivraison.jsx'
 import AdminBoutique from './AdminBoutique.jsx'
 import AdminColis from './AdminColis.jsx'
+import AdminSuivi from './AdminSuivi.jsx'
 
 export default function Admin() {
-  const [partie, setPartie] = useState('ensemble')
+  const [partie, setPartie] = useState('suivi')
   return (
     <>
       <div className="segments" role="tablist">
-        {[['ensemble', 'Vue d’ensemble'], ['livraison', 'Livraison'], ['colis', 'Colis'], ['boutique', 'Boutique']].map(([cle, texte]) => (
+        {[['suivi', 'Suivi'], ['ensemble', 'Vue d’ensemble'], ['livraison', 'Livraison'], ['colis', 'Colis'], ['boutique', 'Boutique']].map(([cle, texte]) => (
           <button key={cle} role="tab" aria-selected={partie === cle} className={partie === cle ? 'actif' : ''} onClick={() => setPartie(cle)}>{texte}</button>
         ))}
       </div>
+      {partie === 'suivi' && <AdminSuivi />}
       {partie === 'ensemble' && <Ensemble />}
       {partie === 'livraison' && <AdminLivraison />}
       {partie === 'colis' && <AdminColis />}

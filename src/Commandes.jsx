@@ -5,6 +5,7 @@ import { Noter, ModaleNotation, Note } from './Avis.jsx'
 import SuiviAnime, { useSuiviRepas } from './SuiviAnime.jsx'
 import { useSuiviDirect } from './direct.js'
 import { BoiteInstructions, ChampInstructions } from './Instructions.jsx'
+import { lireCache, ecrireCache, erreurReseau, agirSur } from './resilience.js'
 
 const STATUTS = {
   en_attente: ['En attente', 'gris'],
@@ -65,8 +66,10 @@ function SaisieCodeRetrait({ c, onFait, onFermer }) {
   async function valider() {
     setOccupe(true)
     setMessage('')
-    const { data, error } = await supabase.rpc('commande_remettre', { p_id: c.id, p_code: code })
+    const r = await agirSur('commande_remettre', { p_id: c.id, p_code: code }, `N° ${c.numero} · code du client`)
     setOccupe(false)
+    if (r.enAttente) return setMessage('Pas de réseau : le code est gardé, la remise sera validée dès que le réseau revient.')
+    const { data, error } = r
     if (error) return setMessage(messageErreur(error))
     if (data?.ok) return onFait()
     setCode('')
@@ -217,11 +220,15 @@ function Preparation({ commandes }) {
 }
 
 export default function Commandes({ user, estCuisiniere }) {
-  const [miennes, setMiennes] = useState(null)
-  const [recues, setRecues] = useState(null)
+  // Garde-fou : la dernière version reçue est gardée sur le téléphone (commandes, suivi et codes de remise) :
+  // après un plantage ou sans réseau, tout se réaffiche tout de suite, et une coupure ne vide jamais l'écran.
+  const cle = `beecook-commandes-${user.id}`
+  const garde = useState(() => lireCache(cle) || {})[0]
+  const [miennes, setMiennes] = useState(garde.miennes ?? null)
+  const [recues, setRecues] = useState(garde.recues ?? null)
   const [nonLus, setNonLus] = useState({})
-  const [suivis, setSuivis] = useState({})
-  const [codes, setCodes] = useState({})
+  const [suivis, setSuivis] = useState(garde.suivis || {})
+  const [codes, setCodes] = useState(garde.codes || {})
   const [saisieCode, setSaisieCode] = useState(null)
   const [notesClients, setNotesClients] = useState({})
   const [clientsNotes, setClientsNotes] = useState(new Set())
@@ -248,13 +255,20 @@ export default function Commandes({ user, estCuisiniere }) {
 
   const champs = 'id, numero, client_id, date_retrait, mode, statut, quantite, total_cents, livraison_cents, part_cuisiniere_cents, reduction_cents, paye_at, versement_statut, remboursement_statut, created_at, plats(nom), cuisinieres(nom)'
 
+  function memoriser(x) { ecrireCache(cle, { ...(lireCache(cle) || {}), ...x }) }
+
   function charger() {
     supabase.from('commandes').select(champs).eq('client_id', user.id).order('date_retrait', { ascending: false }).limit(50)
-      .then(({ data, error }) => { if (error) setErreur(messageErreur(error)); setMiennes(data || []) })
+      .then(({ data, error }) => {
+        if (erreurReseau(error)) return
+        if (error) return setErreur(messageErreur(error))
+        setMiennes(data || []); memoriser({ miennes: data || [] })
+      })
     if (estCuisiniere) {
       supabase.from('commandes').select(champs).eq('cuisiniere_id', user.id).order('date_retrait', { ascending: true }).limit(200)
-        .then(({ data }) => {
-          setRecues(data || [])
+        .then(({ data, error }) => {
+          if (error) return
+          setRecues(data || []); memoriser({ recues: data || [] })
           const clients = [...new Set((data || []).map((c) => c.client_id))]
           if (clients.length) {
             supabase.rpc('notes_clients', { p_clients: clients })
@@ -267,8 +281,12 @@ export default function Commandes({ user, estCuisiniere }) {
     supabase.from('avis').select('commande_id').eq('client_id', user.id)
       .then(({ data }) => setNotees(new Set((data || []).map((a) => a.commande_id))))
     supabase.rpc('mes_non_lus').then(({ data }) => setNonLus(Object.fromEntries((data || []).map((r) => [r.commande_id, Number(r.n)]))))
-    supabase.rpc('mes_codes').then(({ data }) => setCodes(data && typeof data === 'object' ? data : {}))
-    supabase.rpc('livraisons_suivi').then(({ data }) => setSuivis(Object.fromEntries((Array.isArray(data) ? data : []).map((l) => [l.commande_id, l]))))
+    supabase.rpc('mes_codes').then(({ data, error }) => { if (!error) { const c = data && typeof data === 'object' ? data : {}; setCodes(c); memoriser({ codes: c }) } })
+    supabase.rpc('livraisons_suivi').then(({ data, error }) => {
+      if (error) return
+      const x = Object.fromEntries((Array.isArray(data) ? data : []).map((l) => [l.commande_id, l]))
+      setSuivis(x); memoriser({ suivis: x })
+    })
   }
   useEffect(() => {
     if (conversation) return
@@ -296,9 +314,13 @@ export default function Commandes({ user, estCuisiniere }) {
     if (!window.confirm(`As-tu remis la commande N° ${c.numero} à ${qui} ?`)) return
     setOccupe(c.id)
     setErreur('')
-    const { error } = await supabase.rpc('commande_remise_livreur', { p_id: c.id })
+    const r = await agirSur('commande_remise_livreur', { p_id: c.id }, `N° ${c.numero} · remise au livreur`)
     setOccupe(null)
-    if (error) return setErreur(messageErreur(error))
+    if (r.enAttente) {
+      setSuivis((x) => ({ ...x, [c.id]: { ...x[c.id], statut: 'recuperee' } }))
+      return setErreur('Pas de réseau : la remise est gardée et sera envoyée dès que le réseau revient.')
+    }
+    if (r.error) return setErreur(messageErreur(r.error))
     charger()
   }
 

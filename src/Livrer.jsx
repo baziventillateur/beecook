@@ -3,40 +3,71 @@ import { supabase, messageErreur } from './supabase.js'
 import { useLangue } from './langue.jsx'
 import Icone from './IconesLivreur.jsx'
 import { BoiteInstructions } from './Instructions.jsx'
+import { lireCache, ecrireCache, erreurReseau, agirSur } from './resilience.js'
 
 // Pièces de l'appli livreur (livreur/) : courses proposées, courses en cours, courses livrées.
 const carte = (texte) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(texte)}`
 
-// Données du livreur (rechargées toutes les 30 s et au retour sur l'appli) et actions sur les courses.
-export function useCourses() {
-  const [donnees, setDonnees] = useState(undefined)
+// Données du livreur (rechargées toutes les 30 s, au retour sur l'appli et au retour du réseau) et actions sur les courses.
+// Garde-fou : la dernière version reçue est gardée sur le téléphone ; si l'appli plante ou se ferme, elle se rouvre
+// directement dessus, même sans réseau. Une coupure de réseau ne vide jamais l'écran.
+export function useCourses(userId) {
+  const cle = `beecook-livreur-donnees-${userId}`
+  const [donnees, setDonnees] = useState(() => lireCache(cle) ?? undefined)
+  const [horsLigne, setHorsLigne] = useState(false)
   const [occupe, setOccupe] = useState(null)
   const [erreur, setErreur] = useState('')
+  const [info, setInfo] = useState('')
 
   // Courses de repas et colis à livrer, chargés ensemble.
   function charger() {
-    return Promise.all([supabase.rpc('livreur_courses'), supabase.rpc('livreur_colis')]).then(([r, k]) => {
-      if (r.error) setErreur(messageErreur(r.error))
-      setDonnees(r.data ? { ...r.data, colis: k.data || { proposes: [], miens: [], faits: [], gains_cents: 0 } } : null)
-    })
+    return Promise.all([supabase.rpc('livreur_courses'), supabase.rpc('livreur_colis')])
+      .then((x) => x, (e) => [{ error: { message: String(e?.message || e) } }, {}])
+      .then(([r, k]) => {
+        if (erreurReseau(r.error) || erreurReseau(k.error)) return setHorsLigne(true)
+        setHorsLigne(false)
+        if (r.error) return setErreur(messageErreur(r.error))
+        const d = r.data ? { ...r.data, colis: k.data || { proposes: [], miens: [], faits: [], gains_cents: 0 } } : null
+        setDonnees(d)
+        ecrireCache(cle, d)
+      })
   }
   useEffect(() => {
     charger()
     const minuteur = setInterval(charger, 30 * 1000)
     const vu = () => { if (document.visibilityState === 'visible') charger() }
     document.addEventListener('visibilitychange', vu)
-    return () => { clearInterval(minuteur); document.removeEventListener('visibilitychange', vu) }
+    window.addEventListener('online', charger)
+    return () => { clearInterval(minuteur); document.removeEventListener('visibilitychange', vu); window.removeEventListener('online', charger) }
   }, [])
 
-  async function agir(nom, params, confirmation) {
+  // Mise à jour immédiate de l'écran (sans attendre le serveur) : utile quand le réseau manque.
+  function modifierCourse(id, champs) {
+    setDonnees((d) => {
+      if (!d) return d
+      const n = { ...d, miennes: d.miennes.map((c) => (c.commande_id === id ? { ...c, ...champs } : c)),
+        colis: { ...d.colis, miens: d.colis.miens.map((c) => (c.id === id ? { ...c, ...champs } : c)) } }
+      ecrireCache(cle, n)
+      return n
+    })
+  }
+
+  // Une action sur une course. Sans réseau, elle est gardée et partira toute seule (on l'affiche déjà faite).
+  async function agir(nom, params, confirmation, libelle, optimiste) {
     if (confirmation && !window.confirm(confirmation)) return false
     setOccupe(params.p_commande || params.p_id || nom)
     setErreur('')
-    const { error } = await supabase.rpc(nom, params)
+    setInfo('')
+    const r = await agirSur(nom, params, libelle || nom)
     setOccupe(null)
-    if (error) setErreur(messageErreur(error))
+    if (r.enAttente) {
+      if (optimiste) modifierCourse(params.p_commande || params.p_id, optimiste)
+      setInfo('attente')
+      return true
+    }
+    if (r.error) setErreur(messageErreur(r.error))
     await charger()
-    return !error
+    return !r.error
   }
 
   // Accepter une course ou un colis : un seul livreur peut l'avoir ; le refus « déjà prise » est un cas normal.
@@ -44,13 +75,14 @@ export function useCourses() {
     setOccupe(params.p_commande || params.p_id)
     const [{ error }] = await Promise.all([supabase.rpc(nom, params), new Promise((r) => setTimeout(r, 900))])
     setOccupe(null)
+    if (erreurReseau(error)) return { etat: 'erreur', message: 'reseau' }
     await charger()
     if (!error) return { etat: 'ok' }
     if (/déjà pris|plus disponible/i.test(error.message || '')) return { etat: 'prise' }
     return { etat: 'erreur', message: messageErreur(error) }
   }
 
-  return { donnees, charger, agir, accepter, occupe, erreur }
+  return { donnees, charger, agir, accepter, modifierCourse, horsLigne, occupe, erreur, info, setInfo }
 }
 
 // Durée estimée d'une course (minutes) selon la distance et le véhicule.
@@ -98,7 +130,7 @@ export function VerificationCourse({ etat, message, onFermer }) {
         {etat === 'ok' && <span className="verif-icone ok"><Icone nom="check" taille={30} epaisseur={3} /></span>}
         {etat === 'prise' && <span className="verif-icone prise"><Icone nom="croix" taille={28} epaisseur={3} /></span>}
         <b>{etat === 'verif' ? t('verif_titre') : etat === 'ok' ? t('verif_ok_titre') : etat === 'prise' ? t('verif_prise_titre') : t('erreur_titre')}</b>
-        <p>{etat === 'verif' ? t('verif_texte') : etat === 'ok' ? t('verif_ok_texte') : etat === 'prise' ? t('verif_prise_texte') : message}</p>
+        <p>{etat === 'verif' ? t('verif_texte') : etat === 'ok' ? t('verif_ok_texte') : etat === 'prise' ? t('verif_prise_texte') : message === 'reseau' ? t('pas_reseau_accepter') : message}</p>
         {etat !== 'verif' && <button className={`btn large ${etat === 'ok' ? 'vert' : ''}`} onClick={onFermer}>{etat === 'ok' ? t('voir_course') : t('ok')}</button>}
       </div>
     </div>
@@ -108,7 +140,7 @@ export function VerificationCourse({ etat, message, onFermer }) {
 // Une course acceptée, en deux étapes : 1. chez la cuisinière (numéro de commande), 2. chez le client (son code).
 export function CourseEnCours({ c, occupe, agir, onLivre }) {
   const { t, euros, date, heure, heureTexte } = useLangue()
-  const [saisie, setSaisie] = useState(false)
+  const [saisie, setSaisie] = useState(true)
   const [code, setCode] = useState('')
   const [message, setMessage] = useState('')
   const [envoi, setEnvoi] = useState(false)
@@ -118,8 +150,10 @@ export function CourseEnCours({ c, occupe, agir, onLivre }) {
   async function livrer() {
     setEnvoi(true)
     setMessage('')
-    const { data, error } = await supabase.rpc('livreur_etape', { p_commande: c.commande_id, p_etape: 'livree', p_code: code })
+    const r = await agirSur('livreur_etape', { p_commande: c.commande_id, p_etape: 'livree', p_code: code }, `${t('numero', { n: c.numero })} · ${t('livrer_code')}`)
     setEnvoi(false)
+    if (r.enAttente) return setMessage(t('code_attente'))
+    const { data, error } = r
     if (error) return setMessage(messageErreur(error))
     if (!data?.ok) {
       setCode('')
@@ -167,12 +201,12 @@ export function CourseEnCours({ c, occupe, agir, onLivre }) {
           <button className="btn miel large" disabled={code.length !== 4 || envoi} onClick={livrer}>{envoi ? '…' : t('valider_code')}</button>
         </div>
       )}
-      {message && <div className="bandeau alerte">{message}</div>}
+      {message && <div className={`bandeau ${message === t('code_attente') ? 'info' : 'alerte'}`}>{message}</div>}
       <div className="course-bas">
         {!recuperee ? (
           <>
             <button className="lien" disabled={occupe === c.commande_id} onClick={() => agir('livreur_desister', { p_commande: c.commande_id }, t('confirmer_desister'))}>{t('me_desister')}</button>
-            <button className="btn clair" disabled={occupe === c.commande_id} onClick={() => agir('livreur_etape', { p_commande: c.commande_id, p_etape: 'recuperee' }, t('confirmer_remis'))}>{t('remis_sans_cuisiniere')}</button>
+            <button className="btn clair" disabled={occupe === c.commande_id} onClick={() => agir('livreur_etape', { p_commande: c.commande_id, p_etape: 'recuperee' }, t('confirmer_remis'), t('numero', { n: c.numero }), { statut: 'recuperee' })}>{t('remis_sans_cuisiniere')}</button>
           </>
         ) : (
           !saisie && <button className="btn miel" style={{ marginInlineStart: 'auto' }} onClick={() => setSaisie(true)}>{t('livrer_code')}</button>
@@ -243,8 +277,10 @@ export function ColisEnCours({ c, occupe, agir, onRecharger, onLivre }) {
   async function livrer() {
     setEnvoi(true)
     setMessage('')
-    const { data, error } = await supabase.rpc('livreur_colis_etape', { p_id: c.id, p_etape: 'livree', p_code: code })
+    const r = await agirSur('livreur_colis_etape', { p_id: c.id, p_etape: 'livree', p_code: code }, `${t('colis')} · ${t('code_titre')}`)
     setEnvoi(false)
+    if (r.enAttente) return setMessage(t('code_attente'))
+    const { data, error } = r
     if (error) return setMessage(messageErreur(error))
     if (!data?.ok) return setMessage(data?.bloque ? t('code_bloque') : `${t('code_faux')} ${t('essais_restants', { n: data?.essais_restants ?? 0 })}`)
     if (onLivre) onLivre(c.remuneration_cents)
@@ -295,7 +331,7 @@ export function ColisEnCours({ c, occupe, agir, onRecharger, onLivre }) {
         {c.statut === 'acceptee' ? (
           <>
             <button className="lien" disabled={occupe === c.id} onClick={() => agir('livreur_colis_desister', { p_id: c.id }, t('confirmer_desister'))}>{t('me_desister')}</button>
-            <button className="btn" disabled={occupe === c.id} onClick={() => agir('livreur_colis_etape', { p_id: c.id, p_etape: 'recuperee' })}>{t('j_ai_recupere_colis')}</button>
+            <button className="btn" disabled={occupe === c.id} onClick={() => agir('livreur_colis_etape', { p_id: c.id, p_etape: 'recuperee' }, null, t('j_ai_recupere_colis'), { statut: 'recuperee' })}>{t('j_ai_recupere_colis')}</button>
           </>
         ) : (
           <>

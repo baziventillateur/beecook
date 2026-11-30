@@ -54,6 +54,7 @@ h2 { font-family: var(--titre); font-size: 15px; font-weight: 700; letter-spacin
 .bandeau.info { background: linear-gradient(180deg, #ffe27a, var(--miel)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 3px 10px rgba(255, 159, 28, 0.18); }
 .bandeau.alerte { background: #fde4d4; color: #7c2d12; }
 .bandeau.sombre { background: var(--noir); color: #fff; box-shadow: var(--ombre); }
+.bandeau.hors-ligne { background: #27272a; color: #f4f4f5; }
 
 .btn { text-decoration: none; display: inline-block; text-align: center; border: 0; border-radius: 10px; background: linear-gradient(180deg, #24242b, var(--noir)); color: var(--miel); font-weight: 700; padding: 7px 12px; cursor: pointer; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 3px 8px rgba(10, 10, 14, 0.2); }
 .btn:disabled { opacity: 0.45; cursor: default; box-shadow: none; }
@@ -840,6 +841,45 @@ h2 { font-family: var(--titre); font-size: 15px; font-weight: 700; letter-spacin
 @media (prefers-reduced-motion: reduce) {
   .interrupteur-actif.on .point-actif, .verif-rond, .bravo, .verif-carte, .verif-icone { animation: none; }
 }
+
+/* Admin · Suivi des parcours */
+.suivi-admin { display: flex; flex-direction: column; gap: 10px; }
+.suivi-admin-outils { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.suivi-admin-outils input { flex: 1; min-width: 180px; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--bord); font: inherit; }
+.suivi-admin-liste { display: flex; flex-direction: column; gap: 4px; }
+.suivi-admin-ligne { border: 1px solid var(--bord); border-radius: 12px; background: #fff; overflow: hidden; }
+.suivi-admin-ligne.alerte { border-color: #f5b39a; box-shadow: inset 3px 0 0 #ef4444; }
+.suivi-admin-ligne.ouverte { box-shadow: var(--ombre); }
+.suivi-admin-resume { width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 9px; background: none; border: 0; font: inherit; text-align: start; cursor: pointer; color: inherit; }
+.suivi-admin-resume .type { flex-shrink: 0; font-size: 11px; font-weight: 800; padding: 2px 6px; border-radius: 6px; background: var(--noir); color: var(--miel); }
+.suivi-admin-resume .type.colis { background: #f4eddb; color: var(--noir); }
+.suivi-admin-resume .quoi { flex: 1; min-width: 0; font-size: 12.5px; display: flex; flex-direction: column; }
+.suivi-admin-resume .quoi em { font-style: normal; font-size: 11.5px; font-weight: 700; color: #b42318; }
+.suivi-admin-fiche { display: flex; flex-direction: column; gap: 8px; padding: 4px 9px 10px; border-top: 1px dashed var(--bord); }
+.suivi-admin-etapes { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11.5px; color: var(--gris); }
+.suivi-admin-etapes span { display: inline-flex; align-items: center; gap: 4px; }
+.suivi-admin-etapes i { width: 8px; height: 8px; border-radius: 50%; border: 2px solid #d8cba6; }
+.suivi-admin-etapes .fait { color: var(--noir); font-weight: 700; }
+.suivi-admin-etapes .fait i { background: var(--vert); border-color: var(--vert); }
+.suivi-admin-gens { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 6px; }
+.suivi-admin-personne { display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border-radius: 10px; background: var(--creme); font-size: 12px; }
+.suivi-admin-personne > span { font-size: 10.5px; font-weight: 800; color: var(--gris); }
+.suivi-admin-personne small { color: var(--gris); font-size: 11px; }
+.suivi-admin-personne div { display: flex; gap: 10px; }
+.suivi-admin-personne a { font-weight: 700; font-size: 12px; }
+.suivi-admin-code { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 12px; background: var(--noir); color: #fff; }
+.suivi-admin-code > div:first-child { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.suivi-admin-code span { font-size: 11.5px; color: #cfcfd6; }
+.suivi-admin-code b { font-family: var(--titre); font-size: 22px; letter-spacing: 0.2em; color: var(--miel); }
+.suivi-admin-code small { font-size: 11px; color: #cfcfd6; }
+.suivi-admin-saisie { display: flex; gap: 6px; }
+.suivi-admin-saisie input { width: 96px; padding: 5px 8px; border-radius: 8px; border: 0; font: inherit; font-weight: 700; letter-spacing: 0.15em; text-align: center; }
+.suivi-admin-code .btn { background: var(--miel); color: var(--noir); }
+.erreur-texte { color: #fda4a4; width: 100%; }
+.suivi-admin-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.btn.danger { color: #b42318; border-color: #b42318; }
+.suivi-admin-journal { font-size: 11.5px; color: var(--gris); display: flex; flex-direction: column; gap: 1px; }
+.suivi-admin-journal b { color: var(--noir); font-size: 11.5px; }
 
 /* Instructions pour arriver */
 .champ-instructions { resize: vertical; min-height: 54px; font: inherit; }

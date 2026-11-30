@@ -770,6 +770,7 @@ const direct = {
 // Parcours d'une course : actif/pause, proposition, vérification, étapes, code du client.
 const parcours = {
   fr: {
+    hors_ligne_titre: "Pas de connexion.", hors_ligne: "Tu vois les dernières infos enregistrées. Tout reprend tout seul dès que le réseau revient.", hors_ligne_premier: "Impossible de charger tes courses sans réseau. L’appli réessaie toute seule dès que le réseau revient.", actions_attente: "{n} action(s) en attente de réseau, envoyée(s) toute(s) seule(s) dès qu’il revient :", action_gardee: "Pas de réseau : c’est gardé et envoyé dès que le réseau revient.", code_attente: "Code gardé : la livraison sera validée dès que le réseau revient.", code_faux_plus_tard: "Le code saisi sans réseau était faux : redemande-le au client.", pas_reseau_accepter: "Pas de connexion : impossible d’accepter pour l’instant. Réessaie dès que le réseau revient.",
     actif_titre: "Tu es actif", actif_texte: "Tu reçois les courses autour de toi.", pause_titre: "Tu es en pause", pause_texte: "Tu ne reçois pas de course.",
     passer_actif: "Je suis disponible", passer_pause: "Pause", push_obligatoire: "Pour recevoir les courses, les notifications doivent être activées.",
     push_installer: "Installe d’abord l’appli sur ton écran d’accueil, puis active les notifications.",
@@ -784,6 +785,7 @@ const parcours = {
     code_client_faux: "Code incorrect : redemande-le au client.", bravo_titre: "Livraison terminée !", bravo_texte: "+{gain} · Tu es de nouveau disponible.",
   },
   en: {
+    hors_ligne_titre: "No connection.", hors_ligne: "You see the latest saved info. Everything resumes on its own when the network is back.", hors_ligne_premier: "Can’t load your deliveries without network. The app retries on its own when the network is back.", actions_attente: "{n} action(s) waiting for network, sent automatically when it’s back:", action_gardee: "No network: it’s saved and sent when the network is back.", code_attente: "Code saved: the delivery will be confirmed when the network is back.", code_faux_plus_tard: "The code entered offline was wrong: ask the customer again.", pas_reseau_accepter: "No connection: you can’t accept right now. Try again when the network is back.",
     actif_titre: "You’re active", actif_texte: "You receive deliveries near you.", pause_titre: "You’re on a break", pause_texte: "You don’t receive any delivery.",
     passer_actif: "I’m available", passer_pause: "Break", push_obligatoire: "To receive deliveries, notifications must be on.",
     push_installer: "First add the app to your home screen, then turn on notifications.",
@@ -798,6 +800,7 @@ const parcours = {
     code_client_faux: "Wrong code: ask the customer again.", bravo_titre: "Delivery done!", bravo_texte: "+{gain} · You’re available again.",
   },
   ar: {
+    hors_ligne_titre: "لا يوجد اتصال.", hors_ligne: "ترى آخر المعلومات المحفوظة. يعود كل شيء تلقائيًا عند عودة الشبكة.", hors_ligne_premier: "لا يمكن تحميل طلباتك بدون شبكة. يعيد التطبيق المحاولة تلقائيًا عند عودتها.", actions_attente: "{n} إجراء بانتظار الشبكة، يُرسل تلقائيًا عند عودتها:", action_gardee: "لا توجد شبكة: تم الحفظ وسيُرسل عند عودة الشبكة.", code_attente: "تم حفظ الرمز: سيتم تأكيد التوصيل عند عودة الشبكة.", code_faux_plus_tard: "الرمز الذي أُدخل بدون شبكة كان خاطئًا: اطلبه من الزبون مرة أخرى.", pas_reseau_accepter: "لا يوجد اتصال: لا يمكن القبول الآن. أعد المحاولة عند عودة الشبكة.",
     actif_titre: "أنت متاح", actif_texte: "تصلك الطلبات القريبة منك.", pause_titre: "أنت في استراحة", pause_texte: "لا تصلك أي طلبات.",
     passer_actif: "أنا متاح", passer_pause: "استراحة", push_obligatoire: "لتصلك الطلبات، يجب تفعيل الإشعارات.",
     push_installer: "ثبّت التطبيق أولًا على الشاشة الرئيسية، ثم فعّل الإشعارات.",
@@ -812,6 +815,7 @@ const parcours = {
     code_client_faux: "الرمز غير صحيح: اطلبه من الزبون مرة أخرى.", bravo_titre: "تم التوصيل!", bravo_texte: "+{gain} · أنت متاح من جديد.",
   },
   es: {
+    hors_ligne_titre: "Sin conexión.", hors_ligne: "Ves la última información guardada. Todo vuelve solo cuando vuelve la red.", hors_ligne_premier: "No se pueden cargar tus pedidos sin red. La app lo vuelve a intentar sola cuando vuelva.", actions_attente: "{n} acción(es) esperando red, se enviarán solas cuando vuelva:", action_gardee: "Sin red: queda guardado y se envía cuando vuelva la red.", code_attente: "Código guardado: la entrega se confirmará cuando vuelva la red.", code_faux_plus_tard: "El código introducido sin red era incorrecto: pídeselo de nuevo al cliente.", pas_reseau_accepter: "Sin conexión: no puedes aceptar ahora. Inténtalo cuando vuelva la red.",
     actif_titre: "Estás activo", actif_texte: "Recibes los pedidos cerca de ti.", pause_titre: "Estás en pausa", pause_texte: "No recibes pedidos.",
     passer_actif: "Estoy disponible", passer_pause: "Pausa", push_obligatoire: "Para recibir pedidos, las notificaciones deben estar activadas.",
     push_installer: "Primero añade la app a tu pantalla de inicio y luego activa las notificaciones.",
@@ -826,6 +830,7 @@ const parcours = {
     code_client_faux: "Código incorrecto: pídeselo de nuevo al cliente.", bravo_titre: "¡Entrega terminada!", bravo_texte: "+{gain} · Vuelves a estar disponible.",
   },
   pt: {
+    hors_ligne_titre: "Sem ligação.", hors_ligne: "Vês as últimas informações guardadas. Tudo volta sozinho quando a rede voltar.", hors_ligne_premier: "Não é possível carregar as tuas entregas sem rede. A app tenta de novo sozinha quando voltar.", actions_attente: "{n} ação(ões) à espera de rede, enviada(s) sozinha(s) quando voltar:", action_gardee: "Sem rede: fica guardado e é enviado quando a rede voltar.", code_attente: "Código guardado: a entrega será confirmada quando a rede voltar.", code_faux_plus_tard: "O código inserido sem rede estava errado: pede-o de novo ao cliente.", pas_reseau_accepter: "Sem ligação: não podes aceitar agora. Tenta de novo quando a rede voltar.",
     actif_titre: "Estás ativo", actif_texte: "Recebes as entregas perto de ti.", pause_titre: "Estás em pausa", pause_texte: "Não recebes entregas.",
     passer_actif: "Estou disponível", passer_pause: "Pausa", push_obligatoire: "Para receber entregas, as notificações têm de estar ativadas.",
     push_installer: "Primeiro adiciona a app ao ecrã inicial e depois ativa as notificações.",

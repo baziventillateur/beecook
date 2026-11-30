@@ -660,3 +660,375 @@ revoke execute on function beecook.mes_codes(), beecook.commande_remettre(uuid, 
   beecook.livreur_etape(uuid, text, text), beecook.livreur_ici(double precision, double precision) from public, anon;
 grant execute on function beecook.mes_codes(), beecook.commande_remettre(uuid, text), beecook.commande_remise_livreur(uuid),
   beecook.livreur_etape(uuid, text, text), beecook.livreur_ici(double precision, double precision) to authenticated;
+
+-- ============================================================================================
+-- Garde-fous réseau : une action renvoyée deux fois (réponse perdue, appli fermée, réseau revenu)
+-- ne fait rien de plus et répond « ok ». L'appli peut donc toujours renvoyer sans risque.
+-- ============================================================================================
+create or replace function beecook.livreur_accepter(p_commande uuid) returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v beecook.livreurs%rowtype;
+  l beecook.livraisons%rowtype;
+  v_num integer;
+begin
+  select * into v from beecook.livreurs where user_id = auth.uid() and statut = 'valide';
+  if not found then raise exception 'Ton profil de livreur doit d''abord être validé'; end if;
+  if exists (select 1 from beecook.livraisons where commande_id = p_commande and livreur_id = auth.uid() and statut in ('acceptee', 'recuperee', 'livree')) then
+    return; -- déjà à lui : la première réponse s'est perdue
+  end if;
+  update beecook.livraisons
+     set statut = 'acceptee', prestataire = 'interne', livreur_id = auth.uid(), remuneration_cents = prix_cents,
+         coursier_nom = v.nom, coursier_tel = v.telephone, updated_at = now()
+   where commande_id = p_commande and statut = 'proposee' and bascule_at > now()
+     and cuisiniere_id <> auth.uid() and client_id <> auth.uid()
+     and exists (select 1 from beecook.propositions p where p.type = 'repas' and p.objet_id = p_commande and p.livreur_id = auth.uid())
+   returning * into l;
+  if not found then raise exception 'Course déjà prise ou plus disponible'; end if;
+  select numero into v_num from beecook.commandes where id = p_commande;
+  perform beecook.notifier(l.cuisiniere_id, 'Livreur trouvé · N° ' || v_num,
+    split_part(v.nom, ' ', 1) || ' (livreur BeeCook) passera vers ' || to_char(l.retrait_at at time zone 'Europe/Paris', 'HH24"h"MI')
+      || ' le ' || to_char(l.date_livraison, 'DD/MM') || '. Il te donnera le numéro ' || v_num || '.');
+  perform beecook.notifier(l.client_id, 'Livreur trouvé',
+    split_part(v.nom, ' ', 1) || ' (livreur BeeCook) te livrera vers ' || to_char(l.heure, 'HH24"h"MI') || ' le ' || to_char(l.date_livraison, 'DD/MM')
+      || '. Garde ton code de remise : tu le donneras au livreur.');
+end $$;
+
+create or replace function beecook.livreur_colis_accepter(p_id uuid) returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v beecook.livreurs%rowtype;
+begin
+  select * into v from beecook.livreurs where user_id = auth.uid() and statut = 'valide';
+  if not found then raise exception 'Ton profil de livreur doit d''abord être validé'; end if;
+  if exists (select 1 from beecook.colis where id = p_id and livreur_id = auth.uid() and statut in ('acceptee', 'recuperee', 'livree')) then return; end if;
+  update beecook.colis set statut = 'acceptee', livreur_id = auth.uid(), remuneration_cents = prix_cents, acceptee_at = now(), updated_at = now()
+   where id = p_id and statut = 'proposee' and expediteur_id <> auth.uid()
+     and beecook._colis_vehicule_ok(taille, v.vehicule, distance_km)
+     and exists (select 1 from beecook.propositions p where p.type = 'colis' and p.objet_id = p_id and p.livreur_id = auth.uid());
+  if not found then raise exception 'Colis déjà pris ou plus disponible'; end if;
+end $$;
+
+create or replace function beecook.livreur_etape(p_commande uuid, p_etape text, p_code text default null) returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  l beecook.livraisons%rowtype;
+  v jsonb;
+begin
+  select * into l from beecook.livraisons where commande_id = p_commande and livreur_id = auth.uid() for update;
+  if not found then raise exception 'Course introuvable'; end if;
+  if p_etape = 'recuperee' then
+    if l.statut in ('recuperee', 'livree') then return jsonb_build_object('ok', true, 'deja', true); end if;
+    if l.statut <> 'acceptee' then raise exception 'Étape impossible'; end if;
+    update beecook.livraisons set statut = 'recuperee', recuperee_at = now(), updated_at = now() where commande_id = p_commande;
+    perform beecook.notifier(l.client_id, 'Ton plat est en route', coalesce(split_part(l.coursier_nom, ' ', 1), 'Ton livreur') || ' arrive vers ' || to_char(l.heure, 'HH24"h"MI') || '.');
+    return jsonb_build_object('ok', true);
+  elsif p_etape = 'livree' then
+    if l.statut = 'livree' then return jsonb_build_object('ok', true, 'deja', true, 'gain_cents', l.remuneration_cents); end if;
+    if l.statut <> 'recuperee' then raise exception 'Marque d''abord la commande comme récupérée'; end if;
+    v := beecook._verifier_code(p_commande, p_code);
+    if not (v->>'ok')::boolean then return v; end if;
+    update beecook.livraisons set statut = 'livree', livree_at = now(), updated_at = now() where commande_id = p_commande;
+    update beecook.commandes set statut = 'livree' where id = p_commande and statut in ('en_attente', 'payee', 'prete');
+    return jsonb_build_object('ok', true, 'gain_cents', l.remuneration_cents);
+  end if;
+  raise exception 'Étape inconnue';
+end $$;
+
+create or replace function beecook.livreur_colis_etape(p_id uuid, p_etape text, p_code text default null) returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  c beecook.colis%rowtype;
+begin
+  select * into c from beecook.colis where id = p_id and livreur_id = auth.uid() for update;
+  if not found then raise exception 'Colis introuvable'; end if;
+  if p_etape = 'recuperee' then
+    if c.statut in ('recuperee', 'livree') then return jsonb_build_object('ok', true, 'deja', true); end if;
+    if c.statut <> 'acceptee' then raise exception 'Étape impossible'; end if;
+    update beecook.colis set statut = 'recuperee', recuperee_at = now(), updated_at = now() where id = p_id;
+  elsif p_etape = 'livree' then
+    if c.statut = 'livree' then return jsonb_build_object('ok', true, 'deja', true); end if;
+    if c.statut <> 'recuperee' then raise exception 'Marque d''abord le colis comme récupéré'; end if;
+    if c.essais_code >= 5 then
+      return jsonb_build_object('ok', false, 'bloque', true, 'message', 'Trop d''essais : appelle l''équipe BeeCook (contact@beecook.fr)');
+    end if;
+    if coalesce(trim(p_code), '') <> c.code_remise then
+      update beecook.colis set essais_code = essais_code + 1 where id = p_id;
+      if c.essais_code + 1 >= 5 then
+        perform beecook._notifier_admins('Code de remise bloqué', c.dep_ville || ' → ' || c.dest_ville || ' : 5 mauvais codes.');
+        return jsonb_build_object('ok', false, 'bloque', true);
+      end if;
+      return jsonb_build_object('ok', false, 'essais_restants', 4 - c.essais_code, 'message', 'Code incorrect : demande au destinataire le code reçu par e-mail');
+    end if;
+    update beecook.colis set statut = 'livree', livree_at = now(), updated_at = now() where id = p_id;
+  else
+    raise exception 'Étape inconnue';
+  end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function beecook.commande_remise_livreur(p_id uuid) returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  l beecook.livraisons%rowtype;
+  v_num integer;
+begin
+  select numero into v_num from beecook.commandes where id = p_id and cuisiniere_id = auth.uid();
+  if not found then raise exception 'Commande introuvable'; end if;
+  if exists (select 1 from beecook.livraisons where commande_id = p_id and statut in ('recuperee', 'livree')) then return; end if;
+  update beecook.livraisons set statut = 'recuperee', recuperee_at = now(), updated_at = now()
+   where commande_id = p_id and statut = 'acceptee' and prestataire = 'interne'
+   returning * into l;
+  if not found then raise exception 'Pas de livreur BeeCook à qui remettre la commande pour le moment'; end if;
+  perform beecook.notifier(l.livreur_id, 'Commande N° ' || v_num || ' remise',
+    'La cuisinière a confirmé la remise. Direction le client !', 'livrer');
+  perform beecook.notifier(l.client_id, 'Ton plat est en route',
+    coalesce(split_part(l.coursier_nom, ' ', 1), 'Ton livreur') || ' arrive vers ' || to_char(l.heure, 'HH24"h"MI') || '.');
+end $$;
+
+create or replace function beecook.commande_remettre(p_id uuid, p_code text) returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  c beecook.commandes%rowtype;
+  v jsonb;
+begin
+  select * into c from beecook.commandes where id = p_id for update;
+  if not found or c.cuisiniere_id is distinct from auth.uid() then raise exception 'Commande introuvable'; end if;
+  if c.mode <> 'retrait' then raise exception 'En livraison, c''est le livreur qui valide avec le code du client'; end if;
+  if c.statut = 'livree' then return jsonb_build_object('ok', true, 'deja', true); end if;
+  if not (c.statut in ('payee', 'prete') or (c.statut = 'en_attente' and beecook._reglage('paiement_actif', 'non') <> 'oui')) then
+    raise exception 'Commande déjà remise ou annulée';
+  end if;
+  v := beecook._verifier_code(p_id, p_code);
+  if (v->>'ok')::boolean then update beecook.commandes set statut = 'livree' where id = p_id; end if;
+  return v;
+end $$;
+
+-- ============================================================================================
+-- Assistance (admin) : voir tous les parcours en cours et agir à la place de chacun.
+-- Chaque action est notée dans un journal (qui, quoi, quand).
+-- ============================================================================================
+create table beecook.admin_journal (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  admin_id uuid,
+  type text not null,
+  objet_id uuid not null,
+  action text not null,
+  detail text
+);
+create index admin_journal_objet_idx on beecook.admin_journal (type, objet_id, at desc);
+alter table beecook.admin_journal enable row level security;
+revoke all on beecook.admin_journal from anon, authenticated;
+
+create function beecook.admin_suivi() returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+begin
+  if not beecook.is_admin() then raise exception 'Réservé à l''administrateur'; end if;
+  return jsonb_build_object(
+    'repas', coalesce((select jsonb_agg(x) from (
+      select o.id, o.numero, o.mode, o.statut, o.date_retrait, o.quantite, o.total_cents, o.paye_at, o.created_at,
+             o.remboursement_statut, o.versement_statut, p.nom as plat,
+             cu.nom as cuisiniere, ac.telephone as tel_cuisiniere, ac.ville as ville_cuisiniere,
+             coalesce(l.prenom, split_part(cl.email::text, '@', 1)) as client, l.telephone as tel_client, cl.email::text as email_client,
+             l.statut as livraison, l.prestataire, l.coursier_nom, l.coursier_tel, l.heure, l.retrait_at, l.recuperee_at, l.livree_at,
+             l.adresse, l.code_postal, l.ville, l.erreur, l.suivi_url, l.instructions,
+             r.code, r.essais, r.valide_at,
+             (select count(*) from beecook.propositions pr where pr.type = 'repas' and pr.objet_id = o.id) as proposes,
+             case
+               when l.statut = 'echec' then 'Livraison en échec'
+               when r.essais >= 5 and r.valide_at is null then 'Code bloqué (5 essais)'
+               when l.statut = 'proposee' and l.retrait_at < now() + interval '30 minutes' then 'Pas encore de livreur'
+               when o.statut in ('payee', 'prete') and o.date_retrait < (now() at time zone 'Europe/Paris')::date then 'En retard'
+               when o.statut = 'annulee' and o.paye_at is not null and coalesce(o.remboursement_statut, '') = 'echec' then 'Remboursement à relancer'
+             end as alerte,
+             (select jsonb_agg(jsonb_build_object('at', j.at, 'action', j.action, 'detail', j.detail) order by j.at desc)
+                from beecook.admin_journal j where j.type = 'repas' and j.objet_id = o.id) as journal
+        from beecook.commandes o
+        join beecook.plats p on p.id = o.plat_id
+        join beecook.cuisinieres cu on cu.user_id = o.cuisiniere_id
+        left join beecook.adresses_cuisinieres ac on ac.user_id = o.cuisiniere_id
+        left join beecook.livraisons l on l.commande_id = o.id
+        left join beecook.remises r on r.commande_id = o.id
+        left join auth.users cl on cl.id = o.client_id
+       where o.statut in ('en_attente', 'payee', 'prete') or o.created_at > now() - interval '3 days'
+       order by o.created_at desc
+       limit 300) x), '[]'::jsonb),
+    'colis', coalesce((select jsonb_agg(x) from (
+      select c.id, c.statut, c.taille, c.contenu, c.prix_cents, c.distance_km, c.retrait_at, c.created_at, c.paye_at, c.acceptee_at,
+             c.recuperee_at, c.livree_at, c.annulee_at, c.annulation_motif, c.remboursement_statut,
+             c.dep_nom, c.dep_telephone, c.dep_adresse, c.dep_code_postal, c.dep_ville, c.dep_instructions,
+             c.dest_nom, c.dest_telephone, c.dest_email, c.dest_adresse, c.dest_code_postal, c.dest_ville, c.dest_instructions,
+             c.code_remise as code, c.essais_code as essais, c.email_dest_at, c.suivi_jeton,
+             v.nom as livreur, v.telephone as tel_livreur,
+             (select count(*) from beecook.propositions pr where pr.type = 'colis' and pr.objet_id = c.id) as proposes,
+             case
+               when c.essais_code >= 5 and c.statut = 'recuperee' then 'Code bloqué (5 essais)'
+               when c.statut = 'proposee' and c.retrait_at < now() + interval '30 minutes' then 'Pas encore de livreur'
+               when c.statut in ('acceptee', 'recuperee') and c.retrait_at < now() - interval '3 hours' then 'En retard'
+               when c.statut = 'annulee' and c.paye_at is not null and coalesce(c.remboursement_statut, '') = 'echec' then 'Remboursement à relancer'
+             end as alerte,
+             (select jsonb_agg(jsonb_build_object('at', j.at, 'action', j.action, 'detail', j.detail) order by j.at desc)
+                from beecook.admin_journal j where j.type = 'colis' and j.objet_id = c.id) as journal
+        from beecook.colis c left join beecook.livreurs v on v.user_id = c.livreur_id
+       where c.statut in ('attente_paiement', 'proposee', 'acceptee', 'recuperee') or c.created_at > now() - interval '3 days'
+       order by c.created_at desc
+       limit 300) x), '[]'::jsonb)
+  );
+end $$;
+
+-- Une action de l'admin à la place de quelqu'un. Renvoie { ok, message }.
+create function beecook.admin_agir(p_type text, p_id uuid, p_action text, p_valeur text default null) returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  o beecook.commandes%rowtype;
+  l beecook.livraisons%rowtype;
+  c beecook.colis%rowtype;
+  r beecook.remises%rowtype;
+  v jsonb;
+  v_detail text;
+begin
+  if not beecook.is_admin() then raise exception 'Réservé à l''administrateur'; end if;
+
+  if p_type = 'repas' then
+    select * into o from beecook.commandes where id = p_id for update;
+    if not found then raise exception 'Commande introuvable'; end if;
+    select * into l from beecook.livraisons where commande_id = p_id for update;
+    select * into r from beecook.remises where commande_id = p_id;
+
+    if p_action = 'prete' then
+      if o.statut not in ('en_attente', 'payee') then raise exception 'La commande n''est plus en préparation'; end if;
+      update beecook.commandes set statut = 'prete' where id = p_id;
+    elsif p_action = 'remis_livreur' then
+      if l.commande_id is null or l.statut <> 'acceptee' then raise exception 'Aucun livreur BeeCook en attente du plat'; end if;
+      update beecook.livraisons set statut = 'recuperee', recuperee_at = now(), updated_at = now() where commande_id = p_id;
+      perform beecook.notifier(l.livreur_id, 'Commande N° ' || o.numero || ' remise', 'BeeCook a confirmé la remise. Direction le client !', 'livrer');
+      perform beecook.notifier(o.client_id, 'Ton plat est en route', coalesce(split_part(l.coursier_nom, ' ', 1), 'Ton livreur') || ' arrive bientôt.');
+    elsif p_action in ('livree', 'valider_code') then
+      if o.statut in ('livree', 'annulee') then raise exception 'Commande déjà %', case o.statut when 'livree' then 'remise' else 'annulée' end; end if;
+      if p_action = 'valider_code' then
+        update beecook.remises set essais = 0 where commande_id = p_id and essais >= 5;
+        v := beecook._verifier_code(p_id, p_valeur);
+        if not (v->>'ok')::boolean then
+          insert into beecook.admin_journal (admin_id, type, objet_id, action, detail) values (auth.uid(), 'repas', p_id, p_action, 'code faux : ' || coalesce(p_valeur, ''));
+          return jsonb_build_object('ok', false, 'message', 'Code incorrect');
+        end if;
+      else
+        update beecook.remises set valide_at = coalesce(valide_at, now()) where commande_id = p_id;
+      end if;
+      if l.commande_id is not null and l.statut not in ('livree', 'annulee') then
+        update beecook.livraisons set statut = 'livree', livree_at = now(), recuperee_at = coalesce(recuperee_at, now()), updated_at = now() where commande_id = p_id;
+      end if;
+      update beecook.commandes set statut = 'livree' where id = p_id;
+    elsif p_action = 'debloquer_code' then
+      update beecook.remises set essais = 0 where commande_id = p_id;
+    elsif p_action = 'renvoyer_code' then
+      if r.code is null then raise exception 'Pas de code pour cette commande'; end if;
+      perform beecook.notifier(o.client_id, 'Ton code de remise : ' || r.code,
+        'Commande N° ' || o.numero || ' : donne ce code ' || case when o.mode = 'livraison' then 'au livreur' else 'à la cuisinière' end || ' quand tu reçois ton plat.');
+    elsif p_action = 'liberer' then
+      if l.commande_id is null or l.statut <> 'acceptee' then raise exception 'Aucun livreur à retirer'; end if;
+      update beecook.livraisons set statut = 'proposee', livreur_id = null, prestataire = null, remuneration_cents = null,
+        coursier_nom = null, coursier_tel = null, updated_at = now() where commande_id = p_id;
+      perform beecook.notifier(l.livreur_id, 'Course retirée', 'BeeCook a confié la commande N° ' || o.numero || ' à un autre livreur.', 'livrer');
+      delete from beecook.propositions where type = 'repas' and objet_id = p_id;
+      perform beecook._proposer_course(p_id);
+    elsif p_action = 'relancer' then
+      if l.commande_id is null or l.statut <> 'proposee' then raise exception 'La course n''est pas en recherche de livreur'; end if;
+      delete from beecook.propositions where type = 'repas' and objet_id = p_id;
+      perform beecook._proposer_course(p_id);
+    elsif p_action = 'externe' then
+      perform beecook.admin_livraison(p_id, 'externe');
+    elsif p_action = 'annuler' then
+      if o.statut in ('livree', 'annulee') then raise exception 'Commande déjà terminée'; end if;
+      update beecook.commandes set statut = 'annulee' where id = p_id;
+    elsif p_action = 'retablir' then
+      if o.statut <> 'annulee' then raise exception 'La commande n''est pas annulée'; end if;
+      if o.paye_at is not null and coalesce(o.remboursement_statut, '') <> 'echec' then
+        raise exception 'Le client est déjà (ou va être) remboursé : il doit repasser commande';
+      end if;
+      update beecook.commandes set statut = case when o.paye_at is not null then 'payee' else 'en_attente' end, remboursement_statut = null where id = p_id;
+      if l.commande_id is not null then
+        update beecook.livraisons set statut = 'proposee', livreur_id = null, prestataire = null, remuneration_cents = null,
+          coursier_nom = null, coursier_tel = null, externe_id = null, erreur = null, updated_at = now(),
+          bascule_at = greatest(bascule_at, now() + interval '15 minutes')
+         where commande_id = p_id;
+        delete from beecook.propositions where type = 'repas' and objet_id = p_id;
+        perform beecook._proposer_course(p_id);
+      end if;
+      perform beecook.notifier(o.client_id, 'Commande rétablie', 'BeeCook a rétabli ta commande N° ' || o.numero || '.');
+      perform beecook.notifier(o.cuisiniere_id, 'Commande rétablie', 'BeeCook a rétabli la commande N° ' || o.numero || '.');
+    else
+      raise exception 'Action inconnue';
+    end if;
+
+  elsif p_type = 'colis' then
+    select * into c from beecook.colis where id = p_id for update;
+    if not found then raise exception 'Colis introuvable'; end if;
+    if p_action = 'recuperee' then
+      if c.statut <> 'acceptee' then raise exception 'Le colis n''attend pas son livreur'; end if;
+      update beecook.colis set statut = 'recuperee', recuperee_at = now(), updated_at = now() where id = p_id;
+    elsif p_action in ('livree', 'valider_code') then
+      if c.statut not in ('acceptee', 'recuperee') then raise exception 'Le colis n''est pas en cours de livraison'; end if;
+      if p_action = 'valider_code' and coalesce(trim(p_valeur), '') <> c.code_remise then
+        insert into beecook.admin_journal (admin_id, type, objet_id, action, detail) values (auth.uid(), 'colis', p_id, p_action, 'code faux : ' || coalesce(p_valeur, ''));
+        return jsonb_build_object('ok', false, 'message', 'Code incorrect');
+      end if;
+      update beecook.colis set statut = 'livree', livree_at = now(), recuperee_at = coalesce(recuperee_at, now()), updated_at = now() where id = p_id;
+    elsif p_action = 'debloquer_code' then
+      update beecook.colis set essais_code = 0 where id = p_id;
+    elsif p_action = 'renvoyer_code' then
+      perform beecook.notifier(c.expediteur_id, 'Code de remise : ' || c.code_remise,
+        'Colis vers ' || c.dest_ville || ' : ' || split_part(c.dest_nom, ' ', 1) || ' donne ce code au livreur à la remise.', 'colis');
+    elsif p_action = 'renvoyer_email' then
+      if c.statut not in ('proposee', 'acceptee', 'recuperee') then raise exception 'Le colis n''est plus en cours'; end if;
+      update beecook.colis set email_dest_at = null where id = p_id;
+      begin
+        perform net.http_post(url := beecook._reglage('email_function_url', ''),
+          body := jsonb_build_object('type', 'colis', 'colis_id', p_id), headers := '{"Content-Type": "application/json"}'::jsonb);
+      exception when others then null;
+      end;
+    elsif p_action in ('annuler', 'liberer') then
+      perform beecook.admin_colis_action(p_id, p_action);
+      if p_action = 'liberer' then
+        delete from beecook.propositions where type = 'colis' and objet_id = p_id;
+        perform beecook._proposer_colis(p_id);
+      end if;
+    elsif p_action = 'relancer' then
+      if c.statut <> 'proposee' then raise exception 'Le colis n''est pas en recherche de livreur'; end if;
+      delete from beecook.propositions where type = 'colis' and objet_id = p_id;
+      perform beecook._proposer_colis(p_id);
+    elsif p_action = 'retablir' then
+      if c.statut <> 'annulee' then raise exception 'L''envoi n''est pas annulé'; end if;
+      if c.paye_at is not null and coalesce(c.remboursement_statut, '') <> 'echec' then
+        raise exception 'L''expéditeur est déjà (ou va être) remboursé : il doit refaire l''envoi';
+      end if;
+      update beecook.colis set statut = case when c.paye_at is not null then 'proposee' else 'attente_paiement' end,
+        annulee_at = null, annulation_motif = null, remboursement_statut = null, livreur_id = null, acceptee_at = null,
+        alerte_at = null, retrait_at = greatest(retrait_at, now() + interval '30 minutes'), updated_at = now()
+       where id = p_id;
+      delete from beecook.propositions where type = 'colis' and objet_id = p_id;
+      perform beecook._proposer_colis(p_id);
+      perform beecook.notifier(c.expediteur_id, 'Envoi rétabli', 'BeeCook a rétabli ton envoi vers ' || c.dest_ville || '.', 'colis');
+    else
+      raise exception 'Action inconnue';
+    end if;
+  else
+    raise exception 'Type inconnu';
+  end if;
+
+  v_detail := case when p_action = 'valider_code' then 'code saisi par BeeCook' when p_valeur is not null then p_valeur end;
+  insert into beecook.admin_journal (admin_id, type, objet_id, action, detail) values (auth.uid(), p_type, p_id, p_action, v_detail);
+  return jsonb_build_object('ok', true);
+end $$;
+
+revoke execute on function beecook.admin_suivi(), beecook.admin_agir(text, uuid, text, text) from public, anon;
+grant execute on function beecook.admin_suivi(), beecook.admin_agir(text, uuid, text, text) to authenticated;
