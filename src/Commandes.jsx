@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { supabase, euros, dateFr, messageErreur } from './supabase.js'
+import { supabase, euros, dateFr, messageErreur, chargerConfig, paiement } from './supabase.js'
 import Conversation from './Conversation.jsx'
 import { Noter } from './Avis.jsx'
 
@@ -15,6 +15,20 @@ const EN_COURS = ['en_attente', 'payee', 'prete']
 function Statut({ s }) {
   const [texte, couleur] = STATUTS[s] || [s, 'gris']
   return <span className={`badge ${couleur}`}>{texte}</span>
+}
+
+// Suivi de l'argent : versement (côté cuisinière) ou remboursement (côté client).
+function Argent({ c, cuisiniere }) {
+  if (cuisiniere && c.statut === 'livree' && c.paye_at) {
+    if (c.versement_statut === 'verse') return <span className="badge vert">Versé</span>
+    if (c.versement_statut === 'sans_compte') return <span className="badge rouge">Ouvre ton compte de versement</span>
+    if (c.versement_statut === 'echec') return <span className="badge rouge">Versement à relancer</span>
+    return <span className="badge gris">Versement en cours</span>
+  }
+  if (!cuisiniere && c.statut === 'annulee' && c.paye_at) {
+    return c.remboursement_statut === 'rembourse' ? <span className="badge vert">Remboursée</span> : <span className="badge gris">Remboursement en cours</span>
+  }
+  return null
 }
 
 function BoutonMessage({ nonLus, onClick }) {
@@ -58,8 +72,21 @@ export default function Commandes({ user, estCuisiniere }) {
   const [conversation, setConversation] = useState(null)
   const [notees, setNotees] = useState(new Set())
   const [enNotation, setEnNotation] = useState(null)
+  const [config, setConfig] = useState({ paiement_actif: false })
 
-  const champs = 'id, date_retrait, mode, statut, quantite, total_cents, created_at, plats(nom), cuisinieres(nom)'
+  useEffect(() => { chargerConfig().then(setConfig) }, [])
+
+  async function payer(c) {
+    setOccupe(c.id)
+    setErreur('')
+    const r = await paiement('payer', { commande_id: c.id })
+    if (r?.url) return window.location.assign(r.url)
+    setOccupe(null)
+    if (r?.payee) return charger()
+    setErreur(r?.message || 'Paiement indisponible pour le moment.')
+  }
+
+  const champs = 'id, date_retrait, mode, statut, quantite, total_cents, part_cuisiniere_cents, reduction_cents, paye_at, versement_statut, remboursement_statut, created_at, plats(nom), cuisinieres(nom)'
 
   function charger() {
     supabase.from('commandes').select(champs).eq('client_id', user.id).order('date_retrait', { ascending: false }).limit(50)
@@ -94,7 +121,8 @@ export default function Commandes({ user, estCuisiniere }) {
   }
 
   // À préparer d'abord ; les commandes terminées passent derrière un bouton.
-  const aTraiter = (recues || []).filter((c) => EN_COURS.includes(c.statut))
+  // Quand le paiement est actif, une commande non payée n'apparaît pas encore chez la cuisinière.
+  const aTraiter = (recues || []).filter((c) => EN_COURS.includes(c.statut) && !(config.paiement_actif && c.statut === 'en_attente'))
   const terminees = (recues || []).filter((c) => !EN_COURS.includes(c.statut))
 
   return (
@@ -135,10 +163,11 @@ export default function Commandes({ user, estCuisiniere }) {
                   <div className="liste">
                     {terminees.map((c) => (
                       <div key={c.id} className="rang">
-                        <div><b>{c.quantite} × {c.plats?.nom}</b><div className="muted">{dateFr(c.date_retrait)}</div></div>
-                        <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                        <div><b>{c.quantite} × {c.plats?.nom}</b><div className="muted">{dateFr(c.date_retrait)}{c.part_cuisiniere_cents ? ` · ${euros(c.part_cuisiniere_cents)} pour toi` : ''}</div></div>
+                        <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                           <BoutonMessage nonLus={nonLus[c.id]} onClick={() => setConversation({ c, cuisiniere: true })} />
                           <Statut s={c.statut} />
+                          <Argent c={c} cuisiniere />
                         </div>
                       </div>
                     ))}
@@ -159,12 +188,18 @@ export default function Commandes({ user, estCuisiniere }) {
             <div key={c.id} className="rang" style={{ flexWrap: 'wrap' }}>
               <div>
                 <b>{c.quantite} × {c.plats?.nom}</b>
-                <div className="muted">{c.cuisinieres?.nom} · {dateFr(c.date_retrait)} · {euros(c.total_cents)}</div>
+                <div className="muted">
+                  {c.cuisinieres?.nom} · {dateFr(c.date_retrait)} · {euros(c.total_cents)}
+                  {c.reduction_cents > 0 && <span className="badge vert" style={{ marginLeft: 4 }}>−{euros(c.reduction_cents)}</span>}
+                </div>
               </div>
-              <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                 <BoutonMessage nonLus={nonLus[c.id]} onClick={() => setConversation({ c, cuisiniere: false })} />
-                <Statut s={c.statut} />
-                {c.statut === 'en_attente' && (
+                {c.statut === 'en_attente' && config.paiement_actif
+                  ? <button className="btn petit" disabled={occupe === c.id} onClick={() => payer(c)}>Payer</button>
+                  : <Statut s={c.statut} />}
+                <Argent c={c} />
+                {(c.statut === 'en_attente' || c.statut === 'payee') && (
                   <button className="lien" disabled={occupe === c.id} onClick={() => changer(c, 'annulee')}>Annuler</button>
                 )}
                 {c.statut === 'livree' && !notees.has(c.id) && enNotation !== c.id && (

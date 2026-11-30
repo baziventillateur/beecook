@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { supabase, configManquante, schemaNonExpose } from './supabase.js'
+import { supabase, configManquante, schemaNonExpose, paiement } from './supabase.js'
 import Auth from './Auth.jsx'
 import Decouvrir from './Decouvrir.jsx'
 import Commander from './Commander.jsx'
@@ -61,7 +61,8 @@ export default function App() {
 }
 
 function Espace({ user }) {
-  const [onglet, setOnglet] = useState(() => ongletDepuisUrl() || 'decouvrir')
+  const [onglet, setOnglet] = useState(() => ongletDepuisUrl() || (new URLSearchParams(window.location.search).get('paiement') ? 'commandes' : 'decouvrir'))
+  const [retourPaiement, setRetourPaiement] = useState(null)
   const [plat, setPlat] = useState(null)
   const [admin, setAdmin] = useState(false)
   const [estCuisiniere, setEstCuisiniere] = useState(false)
@@ -81,7 +82,17 @@ function Espace({ user }) {
       if (o) aller(o)
     }
     navigator.serviceWorker?.addEventListener('message', message)
-    if (ongletDepuisUrl()) window.history.replaceState(null, '', window.location.pathname)
+    // Retour de la page de paiement Stripe.
+    const params = new URLSearchParams(window.location.search)
+    const retour = params.get('paiement')
+    const commande = params.get('commande')
+    if (retour === 'ok' && commande) {
+      setRetourPaiement('verification')
+      paiement('confirmer', { commande_id: commande }).then((r) => setRetourPaiement(r?.payee ? 'payee' : 'attente'))
+    } else if (retour === 'annule') {
+      setRetourPaiement('annule')
+    }
+    if (window.location.search) window.history.replaceState(null, '', window.location.pathname)
     return () => {
       clearInterval(minuteur)
       navigator.serviceWorker?.removeEventListener('message', message)
@@ -91,6 +102,7 @@ function Espace({ user }) {
   function aller(o) {
     setPlat(null)
     setConfirmation(false)
+    setRetourPaiement(null)
     setOnglet(o)
     window.scrollTo(0, 0)
   }
@@ -118,6 +130,14 @@ function Espace({ user }) {
             <b>Réglage Supabase à faire :</b> ajoute le schéma « beecook » aux schémas exposés de l’API (projet covoitgo), sinon l’appli ne peut pas lire ses données.
           </div>
         )}
+        {retourPaiement && onglet === 'commandes' && (
+          <div className={`bandeau ${retourPaiement === 'annule' || retourPaiement === 'attente' ? 'alerte' : 'info'}`}>
+            {retourPaiement === 'verification' && 'Vérification du paiement…'}
+            {retourPaiement === 'payee' && <><b>Paiement reçu, merci !</b> La cuisinière est prévenue. Touche 💬 pour convenir de l’heure de retrait.</>}
+            {retourPaiement === 'attente' && 'Paiement pas encore confirmé. Si tu as bien payé, actualise dans un instant.'}
+            {retourPaiement === 'annule' && 'Paiement annulé : ta commande reste en attente. Tu peux la payer ou l’annuler ci-dessous.'}
+          </div>
+        )}
         {confirmation && (
           <div className="bandeau info">
             <b>Commande enregistrée.</b> Touche 💬 pour convenir de l’adresse et de l’heure de retrait avec la cuisinière.
@@ -127,7 +147,7 @@ function Espace({ user }) {
         {onglet === 'decouvrir' && plat && (
           <Commander plat={plat} user={user} onRetour={() => setPlat(null)} onFait={() => { setPlat(null); setConfirmation(true); setOnglet('commandes') }} />
         )}
-        {onglet === 'commandes' && <Commandes user={user} estCuisiniere={estCuisiniere} />}
+        {onglet === 'commandes' && <Commandes key={retourPaiement || "c"} user={user} estCuisiniere={estCuisiniere} />}
         {onglet === 'cuisiner' && <Cuisiner user={user} onProfilChange={(p) => setEstCuisiniere(!!p)} />}
         {onglet === 'admin' && admin && <Admin />}
       </main>

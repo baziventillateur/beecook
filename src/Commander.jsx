@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { supabase, photoUrl, euros, dateFr, messageErreur, premierJourPossible, heureCourte } from './supabase.js'
+import { supabase, photoUrl, euros, dateFr, messageErreur, premierJourPossible, heureCourte, chargerConfig, paiement } from './supabase.js'
 import { PhotoPlat } from './Assiette.jsx'
 import { DerniersAvis } from './Avis.jsx'
 
@@ -11,6 +11,9 @@ export default function Commander({ plat, user, onRetour, onFait }) {
   const [restantes, setRestantes] = useState(null)
   const [occupe, setOccupe] = useState(false)
   const [erreur, setErreur] = useState('')
+  const [config, setConfig] = useState({ paiement_actif: false, frais_service_cents: 0 })
+
+  useEffect(() => { chargerConfig().then(setConfig) }, [])
 
   useEffect(() => {
     setRestantes(null)
@@ -27,8 +30,8 @@ export default function Commander({ plat, user, onRetour, onFait }) {
   async function confirmer() {
     setOccupe(true)
     setErreur('')
-    // Le prix, la cuisinière, l'heure limite et les portions sont contrôlés par la base.
-    const { error } = await supabase.from('commandes').insert({
+    // Le prix, la réduction, la cuisinière, l'heure limite et les portions sont calculés par la base.
+    const { data, error } = await supabase.from('commandes').insert({
       plat_id: plat.id,
       cuisiniere_id: plat.cuisiniere_id,
       client_id: user.id,
@@ -36,10 +39,20 @@ export default function Commander({ plat, user, onRetour, onFait }) {
       mode,
       quantite,
       total_cents: 0,
-    })
+    }).select('id').single()
+    if (error) {
+      setOccupe(false)
+      return setErreur(messageErreur(error))
+    }
+    if (!config.paiement_actif) {
+      setOccupe(false)
+      return onFait()
+    }
+    // Paiement par carte sur la page sécurisée de Stripe.
+    const r = await paiement('payer', { commande_id: data.id })
+    if (r?.url) return window.location.assign(r.url)
     setOccupe(false)
-    if (error) return setErreur(messageErreur(error))
-    onFait()
+    setErreur(r?.message || 'Paiement indisponible : ta commande est enregistrée, tu pourras la payer depuis l’onglet Commandes.')
   }
 
   return (
@@ -92,13 +105,27 @@ export default function Commander({ plat, user, onRetour, onFait }) {
         </div>
       </label>
 
-      <div className="carte" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span>{quantite} × {euros(plat.prix_cents)} · {dateFr(date)}</span>
-        <span className="prix">{euros(plat.prix_cents * quantite)}</span>
+      <div className="carte" style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 13 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+          <span>{quantite} × {euros(plat.prix_cents)} · {dateFr(date)}</span><span>{euros(plat.prix_cents * quantite)}</span>
+        </div>
+        {config.paiement_actif && config.frais_service_cents > 0 && (
+          <div style={{ display: 'flex', justifyContent: 'space-between' }} className="muted"><span>Frais de service</span><span>{euros(config.frais_service_cents)}</span></div>
+        )}
+        <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--bord)', paddingTop: 4, marginTop: 2 }}>
+          <b>Total</b><span className="prix">{euros(plat.prix_cents * quantite + (config.paiement_actif ? config.frais_service_cents : 0))}</span>
+        </div>
+        {config.paiement_actif && <div className="muted">Si tu as gagné la réduction de lancement, elle est déduite sur la page de paiement.</div>}
       </div>
       {erreur && <div className="bandeau alerte">{erreur}</div>}
-      <button className="btn large" disabled={occupe || complet || !date || date < premier} onClick={confirmer}>{occupe ? 'Envoi…' : 'Confirmer la commande'}</button>
-      <p className="muted">Le paiement en ligne n’est pas encore branché : ta commande est enregistrée « en attente ».</p>
+      <button className="btn large" disabled={occupe || complet || !date || date < premier} onClick={confirmer}>
+        {occupe ? 'Un instant…' : config.paiement_actif ? 'Payer et confirmer' : 'Confirmer la commande'}
+      </button>
+      <p className="muted">
+        {config.paiement_actif
+          ? 'Paiement sécurisé par Stripe. La cuisinière est payée après la remise du plat ; en cas d’annulation, tu es remboursé(e).'
+          : 'Le paiement en ligne n’est pas encore activé : ta commande est enregistrée « en attente ».'}
+      </p>
     </>
   )
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { supabase, photoUrl, euros, messageErreur, heureCourte } from './supabase.js'
+import { supabase, photoUrl, euros, messageErreur, heureCourte, chargerConfig, paiement } from './supabase.js'
 import { envoyerPhoto, supprimerPhoto, photoPourIA } from './photos.js'
 import { PhotoPlat } from './Assiette.jsx'
 import ActiverNotifs from './ActiverNotifs.jsx'
@@ -110,6 +110,53 @@ export function Inscription({ user, onFait }) {
   )
 }
 
+// Compte de versement (Stripe) : la cuisinière y reçoit l'argent de ses plats après chaque remise.
+function CompteVersement() {
+  const [etat, setEtat] = useState(null)
+  const [occupe, setOccupe] = useState(false)
+  const [erreur, setErreur] = useState('')
+
+  useEffect(() => {
+    chargerConfig().then((c) => {
+      if (!c.paiement_actif) return setEtat({ cache: true })
+      paiement('compte_etat').then((r) => setEtat(r?.ok ? r : { erreur: r?.message }))
+    })
+  }, [])
+
+  async function ouvrir() {
+    setOccupe(true)
+    setErreur('')
+    const r = await paiement('compte_ouvrir')
+    if (r?.url) return window.location.assign(r.url)
+    setOccupe(false)
+    setErreur(r?.message || 'Impossible d’ouvrir le compte pour le moment.')
+  }
+
+  if (!etat || etat.cache) return null
+  if (etat.actif) {
+    return (
+      <div className="bandeau info" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <span><b>Versements actifs ✓</b> L’argent de chaque plat remis arrive sur ton compte.</span>
+        {etat.rattrapes > 0 && <span className="badge vert">{etat.rattrapes} versé{etat.rattrapes > 1 ? 's' : ''}</span>}
+      </div>
+    )
+  }
+  return (
+    <div className="carte" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <b>Ton compte de versement</b>
+      <span className="muted">
+        {etat.compte && etat.infos_envoyees
+          ? 'Stripe vérifie tes informations. Ça prend en général quelques minutes.'
+          : 'Pour recevoir l’argent de tes plats, renseigne ton identité et ton RIB sur la page sécurisée de Stripe (partenaire de paiement de BeeCook).'}
+      </span>
+      {erreur && <div className="bandeau alerte">{erreur}</div>}
+      <button className="btn petit" style={{ alignSelf: 'flex-start' }} disabled={occupe} onClick={ouvrir}>
+        {occupe ? 'Ouverture…' : etat.compte ? 'Compléter mon compte' : 'Ouvrir mon compte de versement'}
+      </button>
+    </div>
+  )
+}
+
 function Espace({ user, profil }) {
   const [plats, setPlats] = useState(null)
   const [ajout, setAjout] = useState(false)
@@ -158,6 +205,7 @@ function Espace({ user, profil }) {
       )}
       {profil.statut === 'suspendu' && <div className="bandeau alerte">Ton profil est suspendu. Contacte l’équipe BeeCook.</div>}
       <ActiverNotifs texte="Pour être prévenue de chaque nouvelle commande." />
+      {profil.statut === 'valide' && <CompteVersement />}
       {erreur && <div className="bandeau alerte">{erreur}</div>}
       <button className="btn large" onClick={() => setAjout(true)}>+ Ajouter un plat</button>
       {plats === null && <p className="muted">Chargement…</p>}

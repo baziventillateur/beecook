@@ -19,6 +19,10 @@ function Liste({ titre, elements, nb = 5, rendu, vide }) {
   )
 }
 
+function euroAdmin(cents) {
+  return ((cents || 0) / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
+}
+
 function Kpi({ nom, valeur, sombre, aide }) {
   return (
     <div className={`kpi ${sombre ? 'sombre' : ''}`} title={aide}>
@@ -66,6 +70,14 @@ export default function Admin() {
             <a className="kpi" href="./lancement/" target="_blank" rel="noreferrer" style={{ textDecoration: 'none', color: 'inherit' }}>
               <div className="valeur">↗</div><div className="nom">Voir la page de lancement</div>
             </a>
+          </div>
+          <h2>Argent BeeCook {vue.paiement_actif ? <span className="badge">Mode test Stripe</span> : <span className="badge gris">Paiement coupé</span>}</h2>
+          <div className="kpis">
+            <Kpi nom="Encaissé" valeur={euroAdmin(vue.encaisse_cents)} sombre aide={`${vue.commandes_payees} commandes payées (hors annulées). Chez Stripe : filtre metadata app = beecook.`} />
+            <Kpi nom="Versé aux cuisinières" valeur={euroAdmin(vue.verse_cents)} />
+            <Kpi nom="À verser" valeur={euroAdmin(vue.a_verser_cents)} aide="Commandes remises dont le versement n’est pas encore parti (compte de versement manquant ou en échec)." />
+            <Kpi nom="Réductions offertes" valeur={euroAdmin(vue.reductions_cents)} aide="Réductions de lancement prises en charge par BeeCook." />
+            <Kpi nom="Remboursé" valeur={euroAdmin(vue.rembourse_cents)} />
           </div>
           <h2>Activité</h2>
           <div className="kpis">

@@ -57,6 +57,24 @@ export function dateFr(iso) {
   return d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
+// Réglages publics de l'appli (paiement actif, frais de service), lus une fois.
+let configPromesse = null
+export function chargerConfig() {
+  if (!configPromesse) {
+    configPromesse = supabase.rpc('config_publique').then(({ data }) => data || { paiement_actif: false, frais_service_cents: 0 })
+  }
+  return configPromesse
+}
+
+// Appel de la fonction de paiement ; renvoie toujours un objet { ok, message?, ... }.
+export async function paiement(action, extra = {}) {
+  const { data, error } = await supabase.functions.invoke('beecook-paiement', { body: { action, ...extra } })
+  if (error) {
+    try { return await error.context.json() } catch { return { ok: false, message: 'Paiement indisponible pour le moment.' } }
+  }
+  return data
+}
+
 export function messageErreur(error) {
   if (!error) return ''
   if (schemaNonExpose(error)) return 'La base BeeCook n’est pas encore ouverte à l’appli (réglage Supabase à faire).'
