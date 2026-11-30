@@ -102,6 +102,24 @@ async function notifier(userId: string, titre: string, corps: string, onglet = '
 }
 
 // ---- Prix de la livraison ----
+// Coordonnées de l'adresse du client (IGN, gratuit) : distance de la course montrée aux livreurs dès la proposition.
+async function coordonnees(adresse: string, codePostal: string, ville: string): Promise<{ lat: number; lng: number } | null> {
+  try {
+    const url = new URL('https://data.geopf.fr/geocodage/search');
+    url.searchParams.set('q', `${adresse} ${codePostal} ${ville}`);
+    url.searchParams.set('limit', '1');
+    url.searchParams.set('index', 'address');
+    const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) return null;
+    const f = (await res.json())?.features?.[0];
+    if (!f || Number(f.properties?.score) < 0.4) return null;
+    const [lng, lat] = f.geometry?.coordinates ?? [];
+    return Number(lat) >= 41 && Number(lat) <= 52 && Number(lng) >= -6 && Number(lng) <= 10 ? { lat: Number(lat), lng: Number(lng) } : null;
+  } catch {
+    return null;
+  }
+}
+
 async function devis(userId: string, b: Record<string, unknown>) {
   if ((await reglage('livraison_actif', 'non')) !== 'oui') return { ok: false, message: 'La livraison n’est pas encore ouverte.' };
   const platId = String(b.plat_id ?? '');
@@ -149,9 +167,11 @@ async function devis(userId: string, b: Record<string, unknown>) {
     }
   }
 
+  const point = await coordonnees(adresse, codePostal, ville);
   const { data: d, error } = await supabase.from('livraison_devis').insert({
     client_id: userId, plat_id: platId, date_livraison: date, heure, prenom, telephone: tel,
     adresse, code_postal: codePostal, ville, complement, prix_cents: prix, source,
+    dest_lat: point?.lat ?? null, dest_lng: point?.lng ?? null,
   }).select('id, prix_cents, source, expire_at').single();
   if (error) return { ok: false, message: 'Impossible de calculer la livraison pour le moment.' };
   return { ok: true, devis_id: d.id, prix_cents: d.prix_cents, source: d.source, expire_at: d.expire_at };
@@ -184,7 +204,7 @@ async function creer(commandeId: string) {
   const job: Record<string, unknown> = {
     pickups: [{
       address: adresseTexte(depart),
-      comment: `BeeCook · ${c.quantite} × ${plat}${depart.complement ? ` · ${depart.complement}` : ''}`.slice(0, 250),
+      comment: `BeeCook · ${c.quantite} × ${plat}${depart.complement ? ` · ${depart.complement}` : ''}${depart.instructions ? ` · ${depart.instructions}` : ''}`.slice(0, 250),
       contact: { firstname: cu?.nom ?? 'Cuisinière', lastname: 'BeeCook', company: 'BeeCook', phone: depart.telephone },
     }],
     dropoffs: [{
@@ -192,7 +212,7 @@ async function creer(commandeId: string) {
       package_description: `${c.quantite} × ${plat}`.slice(0, 100),
       client_reference: commandeId,
       address: adresseTexte(l),
-      comment: (l.complement ?? '').slice(0, 250),
+      comment: [l.complement, l.instructions].filter(Boolean).join(' · ').slice(0, 250),
       contact: { firstname: l.prenom, lastname: 'Client BeeCook', phone: l.telephone },
     }],
   };

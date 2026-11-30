@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ChampInstructions } from './Instructions.jsx'
 import { supabase, photoUrl, euros, messageErreur, heureCourte, chargerConfig, paiement } from './supabase.js'
 import { envoyerPhoto, supprimerPhoto, photoPourIA } from './photos.js'
 import { PhotoPlat } from './Assiette.jsx'
@@ -172,14 +173,14 @@ function CompteVersement() {
 function AdresseCuisine({ profil, onProfil }) {
   const [adresse, setAdresse] = useState(undefined)
   const [edition, setEdition] = useState(false)
-  const [f, setF] = useState({ adresse: '', code_postal: '', ville: '', complement: '', telephone: '', livraison: false })
+  const [f, setF] = useState({ adresse: '', code_postal: '', ville: '', complement: '', instructions: '', telephone: '', livraison: false })
   const [occupe, setOccupe] = useState(false)
   const [erreur, setErreur] = useState('')
 
   useEffect(() => {
     supabase.from('adresses_cuisinieres').select('*').eq('user_id', profil.user_id).maybeSingle().then(({ data }) => {
       setAdresse(data || null)
-      if (data) setF({ adresse: data.adresse, code_postal: data.code_postal, ville: data.ville, complement: data.complement || '', telephone: data.telephone, livraison: profil.livraison_acceptee })
+      if (data) setF({ adresse: data.adresse, code_postal: data.code_postal, ville: data.ville, complement: data.complement || '', instructions: data.instructions || '', telephone: data.telephone, livraison: profil.livraison_acceptee })
       else setF((x) => ({ ...x, ville: profil.ville || '' }))
     })
   }, [profil.user_id])
@@ -191,7 +192,7 @@ function AdresseCuisine({ profil, onProfil }) {
     const pos = await coordonneesAdresse(f.adresse, f.code_postal, f.ville)
     const { error } = await supabase.rpc('enregistrer_adresse_cuisine', {
       p_adresse: f.adresse, p_code_postal: f.code_postal, p_ville: f.ville, p_complement: f.complement, p_telephone: f.telephone, p_livraison: f.livraison,
-      p_lat: pos?.lat ?? null, p_lng: pos?.lng ?? null,
+      p_lat: pos?.lat ?? null, p_lng: pos?.lng ?? null, p_instructions: f.instructions,
     })
     setOccupe(false)
     if (error) return setErreur(messageErreur(error))
@@ -208,6 +209,7 @@ function AdresseCuisine({ profil, onProfil }) {
         <div style={{ minWidth: 0 }}>
           <b style={{ fontSize: 13 }}>📍 Retrait et livraison</b>
           <div className="muted">{adresse.adresse}, {adresse.code_postal} {adresse.ville}</div>
+          {adresse.instructions && <div className="muted">🚪 {adresse.instructions}</div>}
           <div className="muted">{profil.livraison_acceptee ? '🛵 Livraison proposée aux clients' : 'Retrait seulement'}</div>
         </div>
         <button className="lien" onClick={() => setEdition(true)}>Modifier</button>
@@ -227,6 +229,8 @@ function AdresseCuisine({ profil, onProfil }) {
         <label className="champ"><span>Téléphone</span><input value={f.telephone} onChange={champ('telephone')} inputMode="tel" placeholder="06…" /></label>
         <label className="champ"><span>Étage, code (facultatif)</span><input value={f.complement} onChange={champ('complement')} /></label>
       </div>
+      <ChampInstructions valeur={f.instructions} onChange={(v) => setF({ ...f, instructions: v })}
+        aide="Vu seulement par le client qui a payé et par le livreur qui vient chercher le plat." />
       <label className="interrupteur">
         <input type="checkbox" checked={f.livraison} onChange={(e) => setF({ ...f, livraison: e.target.checked })} />
         Je propose aussi la livraison (un livreur vient chercher le plat chez moi)

@@ -152,3 +152,17 @@ export function usePartagePosition(actif) {
   }
   return { etat, derniere, autoriser }
 }
+
+// Livreur actif (sans course) : sa position approximative, toutes les 3 minutes, pour lui proposer d'abord les courses proches.
+export function usePositionActif(actif) {
+  useEffect(() => {
+    if (!actif || !('geolocation' in navigator)) return undefined
+    let fini = false
+    const envoyer = () => navigator.geolocation.getCurrentPosition(
+      (g) => { if (!fini) supabase.rpc('livreur_ici', { p_lat: g.coords.latitude, p_lng: g.coords.longitude }).then(() => {}, () => {}) },
+      () => {}, { enableHighAccuracy: false, maximumAge: 120000, timeout: 20000 })
+    envoyer()
+    const m = setInterval(envoyer, 3 * 60 * 1000)
+    return () => { fini = true; clearInterval(m) }
+  }, [actif])
+}

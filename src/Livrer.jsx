@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase, messageErreur } from './supabase.js'
 import { useLangue } from './langue.jsx'
 import Icone from './IconesLivreur.jsx'
+import { BoiteInstructions } from './Instructions.jsx'
 
 // Pièces de l'appli livreur (livreur/) : courses proposées, courses en cours, courses livrées.
 const carte = (texte) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(texte)}`
@@ -38,70 +39,143 @@ export function useCourses() {
     return !error
   }
 
-  return { donnees, charger, agir, occupe, erreur }
+  // Accepter une course ou un colis : un seul livreur peut l'avoir ; le refus « déjà prise » est un cas normal.
+  async function accepter(nom, params) {
+    setOccupe(params.p_commande || params.p_id)
+    const [{ error }] = await Promise.all([supabase.rpc(nom, params), new Promise((r) => setTimeout(r, 900))])
+    setOccupe(null)
+    await charger()
+    if (!error) return { etat: 'ok' }
+    if (/déjà pris|plus disponible/i.test(error.message || '')) return { etat: 'prise' }
+    return { etat: 'erreur', message: messageErreur(error) }
+  }
+
+  return { donnees, charger, agir, accepter, occupe, erreur }
 }
 
-// Une course proposée : zone de départ, zone d'arrivée, heure, montant.
-export function CourseProposee({ c, occupe, onAccepter }) {
+// Durée estimée d'une course (minutes) selon la distance et le véhicule.
+const MIN_PAR_KM = { velo: 4, scooter: 2.6, voiture: 3, pied: 12 }
+export const dureeCourse = (km, vehicule) => (km == null ? null : Math.max(5, Math.round(Number(km) * (MIN_PAR_KM[vehicule] || 3) + 4)))
+const km = (x) => String(x).replace('.', ',')
+
+// Une course proposée : ce qu'il gagne, la distance et la durée, d'où il part (la cuisinière) et où il va.
+// L'adresse exacte de la cuisinière n'est donnée qu'une fois la course acceptée.
+export function CourseProposee({ c, occupe, onAccepter, vehicule }) {
   const { t, euros, date, heure, heureTexte } = useLangue()
+  const minutes = dureeCourse(c.km_course, vehicule)
   return (
-    <div className="carte course">
-      <div className="course-haut">
-        <div>
-          <b>{date(c.date_livraison)}</b>
-          <div className="muted"><Icone nom="horloge" taille={13} /> {t('course_horaires', { retrait: heure(c.retrait_at), livraison: heureTexte(c.heure) })}</div>
+    <div className="carte course proposee">
+      <div className="course-gain">
+        <div><span>{t('tu_gagnes')}</span><b>{euros(c.prix_cents)}</b></div>
+        <div className="course-chiffres">
+          {minutes && <span><Icone nom="horloge" taille={13} /> {t('environ_min', { n: minutes })}</span>}
+          {c.km_course != null && <span>{t('km', { km: km(c.km_course) })}</span>}
         </div>
-        <span className="montant">{euros(c.prix_cents)}</span>
       </div>
       <div className="trajet">
-        <div><span className="pastille" />{c.cp_retrait} {c.ville_retrait}<span className="muted"> · {t('chez_cuisiniere')}</span></div>
-        <div><span className="pastille arrivee" />{c.code_postal} {c.ville}<span className="muted"> · {t('chez_client')}</span></div>
+        {c.km_retrait != null && (
+          <div className="toi"><span className="pastille toi" /><b>{t('toi')}</b><span className="muted"> · {t('a_km', { km: km(c.km_retrait) })}</span></div>
+        )}
+        <div><span className="pastille" /><b>{c.ville_retrait}</b><span className="muted"> · {t('chez_cuisiniere')} · {heure(c.retrait_at)}</span></div>
+        <div><span className="pastille arrivee" /><b>{c.ville}</b><span className="muted"> · {t('chez_client')} · {heureTexte(c.heure)}</span></div>
       </div>
       <div className="course-bas">
-        <span className="muted">{c.quantite} × {c.plat}</span>
-        <button className="btn" disabled={occupe === c.commande_id} onClick={onAccepter}>{t('accepter')}</button>
+        <span className="muted">{date(c.date_livraison)} · {c.quantite} × {c.plat}</span>
+        <button className="btn vert" disabled={!!occupe} onClick={onAccepter}>{t('accepter')}</button>
       </div>
     </div>
   )
 }
 
-// Une course acceptée : les deux adresses complètes, les appels, les étapes.
-export function CourseEnCours({ c, occupe, agir }) {
+// Après « Accepter » : on vérifie que la course est encore libre (un seul livreur peut l'avoir).
+export function VerificationCourse({ etat, message, onFermer }) {
+  const { t } = useLangue()
+  if (!etat) return null
+  return (
+    <div className="verif-fond" role="dialog" aria-modal="true">
+      <div className={`verif-carte ${etat}`}>
+        {etat === 'verif' && <span className="verif-rond" />}
+        {etat === 'ok' && <span className="verif-icone ok"><Icone nom="check" taille={30} epaisseur={3} /></span>}
+        {etat === 'prise' && <span className="verif-icone prise"><Icone nom="croix" taille={28} epaisseur={3} /></span>}
+        <b>{etat === 'verif' ? t('verif_titre') : etat === 'ok' ? t('verif_ok_titre') : etat === 'prise' ? t('verif_prise_titre') : t('erreur_titre')}</b>
+        <p>{etat === 'verif' ? t('verif_texte') : etat === 'ok' ? t('verif_ok_texte') : etat === 'prise' ? t('verif_prise_texte') : message}</p>
+        {etat !== 'verif' && <button className={`btn large ${etat === 'ok' ? 'vert' : ''}`} onClick={onFermer}>{etat === 'ok' ? t('voir_course') : t('ok')}</button>}
+      </div>
+    </div>
+  )
+}
+
+// Une course acceptée, en deux étapes : 1. chez la cuisinière (numéro de commande), 2. chez le client (son code).
+export function CourseEnCours({ c, occupe, agir, onLivre }) {
   const { t, euros, date, heure, heureTexte } = useLangue()
+  const [saisie, setSaisie] = useState(false)
+  const [code, setCode] = useState('')
+  const [message, setMessage] = useState('')
+  const [envoi, setEnvoi] = useState(false)
   const depart = `${c.adresse_retrait}, ${c.cp_retrait} ${c.ville_retrait}`
   const arrivee = `${c.adresse}, ${c.code_postal} ${c.ville}`
   const recuperee = c.statut === 'recuperee'
+  async function livrer() {
+    setEnvoi(true)
+    setMessage('')
+    const { data, error } = await supabase.rpc('livreur_etape', { p_commande: c.commande_id, p_etape: 'livree', p_code: code })
+    setEnvoi(false)
+    if (error) return setMessage(messageErreur(error))
+    if (!data?.ok) {
+      setCode('')
+      return setMessage(data?.bloque ? t('code_bloque') : `${t('code_client_faux')} ${t('essais_restants', { n: data?.essais_restants ?? 0 })}`)
+    }
+    onLivre?.(data.gain_cents ?? c.remuneration_cents)
+  }
   return (
-    <div className="carte course">
-      <div className="course-haut">
-        <div>
-          <b>{date(c.date_livraison)} · {c.quantite} × {c.plat}</b>
-          <div className="muted">{recuperee ? t('vers_client') : t('a_recuperer')}</div>
-        </div>
+    <div className="carte course en-cours">
+      <div className="course-etape">
+        <span className="etapes-points"><i className="fait" /><i className={recuperee ? 'fait' : ''} /></span>
+        <span>{t('etape_n', { n: recuperee ? 2 : 1 })}</span>
+        <b>{recuperee ? t('etape2_titre') : t('etape1_titre')}</b>
         <span className="montant">{euros(c.remuneration_cents)}</span>
       </div>
+      {!recuperee && (
+        <div className="numero-commande">
+          <span>{t('donne_numero')}</span>
+          <b>{t('numero', { n: c.numero })}</b>
+          <small>{date(c.date_livraison)} · {c.quantite} × {c.plat}</small>
+        </div>
+      )}
       <div className="trajet">
-        <div className={recuperee ? 'fait' : ''}>
+        <div className={recuperee ? 'fait' : 'actuel'}>
           <span className="pastille" />
           <b>{c.cuisiniere}</b> · {heure(c.retrait_at)} {c.commande_statut === 'prete' && !recuperee && <span className="badge vert">{t('plat_pret')}</span>}
           <div className="muted"><a href={carte(depart)} target="_blank" rel="noreferrer">{depart}</a>{c.complement_retrait ? ` · ${c.complement_retrait}` : ''}</div>
-          {c.tel_cuisiniere && <a className="lien" href={`tel:${c.tel_cuisiniere}`}>{t('appeler_cuisiniere')}</a>}
+          {!recuperee && <BoiteInstructions texte={c.instructions_retrait} titre={t('pour_entrer')} actif />}
+          {!recuperee && c.tel_cuisiniere && <a className="lien" href={`tel:${c.tel_cuisiniere}`}>{t('appeler_cuisiniere')}</a>}
         </div>
-        <div>
+        <div className={recuperee ? 'actuel' : ''}>
           <span className="pastille arrivee" />
-          <b>{c.prenom}</b> · {heureTexte(c.heure)}
+          <b>{c.prenom}</b> · {heureTexte(c.heure)}{c.km_course != null && <span className="muted"> · {t('km', { km: km(c.km_course) })}</span>}
           <div className="muted"><a href={carte(arrivee)} target="_blank" rel="noreferrer">{arrivee}</a>{c.complement ? ` · ${c.complement}` : ''}</div>
+          <BoiteInstructions texte={c.instructions} titre={t('pour_entrer')} actif={recuperee} />
           <a className="lien" href={`tel:${c.telephone}`}>{t('appeler_client')}</a>
         </div>
       </div>
+      {!recuperee && <p className="attente-cuisiniere"><span className="suivi-rond" /> {t('attente_cuisiniere')}</p>}
+      {recuperee && saisie && (
+        <div className="code-remise">
+          <b>{t('livrer_code')}</b>
+          <span className="muted">{t('code_client_aide')}</span>
+          <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" autoComplete="one-time-code" placeholder="• • • •" dir="ltr" aria-label={t('livrer_code')} />
+          <button className="btn miel large" disabled={code.length !== 4 || envoi} onClick={livrer}>{envoi ? '…' : t('valider_code')}</button>
+        </div>
+      )}
+      {message && <div className="bandeau alerte">{message}</div>}
       <div className="course-bas">
-        {c.statut === 'acceptee' ? (
+        {!recuperee ? (
           <>
             <button className="lien" disabled={occupe === c.commande_id} onClick={() => agir('livreur_desister', { p_commande: c.commande_id }, t('confirmer_desister'))}>{t('me_desister')}</button>
-            <button className="btn" disabled={occupe === c.commande_id} onClick={() => agir('livreur_etape', { p_commande: c.commande_id, p_etape: 'recuperee' })}>{t('j_ai_recupere')}</button>
+            <button className="btn clair" disabled={occupe === c.commande_id} onClick={() => agir('livreur_etape', { p_commande: c.commande_id, p_etape: 'recuperee' }, t('confirmer_remis'))}>{t('remis_sans_cuisiniere')}</button>
           </>
         ) : (
-          <button className="btn miel" style={{ marginInlineStart: 'auto' }} disabled={occupe === c.commande_id} onClick={() => agir('livreur_etape', { p_commande: c.commande_id, p_etape: 'livree' }, t('confirmer_livre'))}>{t('livre_au_client')}</button>
+          !saisie && <button className="btn miel" style={{ marginInlineStart: 'auto' }} onClick={() => setSaisie(true)}>{t('livrer_code')}</button>
         )}
       </div>
     </div>
@@ -144,19 +218,22 @@ export function ColisPropose({ c, occupe, onAccepter }) {
         <span className="montant">{euros(c.prix_cents)}</span>
       </div>
       <div className="trajet">
+        {c.km_retrait != null && (
+          <div className="toi"><span className="pastille toi" /><b>{t('toi')}</b><span className="muted"> · {t('a_km', { km: km(c.km_retrait) })}</span></div>
+        )}
         <div><span className="pastille" />{c.dep_code_postal} {c.dep_ville}<span className="muted"> · {t('chez_expediteur')}</span></div>
         <div><span className="pastille arrivee" />{c.dest_code_postal} {c.dest_ville}<span className="muted"> · {t('chez_destinataire')}</span></div>
       </div>
       <div className="course-bas">
         <span className="muted">{t('colis')}</span>
-        <button className="btn" disabled={occupe === c.id} onClick={onAccepter}>{t('accepter')}</button>
+        <button className="btn vert" disabled={!!occupe} onClick={onAccepter}>{t('accepter')}</button>
       </div>
     </div>
   )
 }
 
 // Un colis accepté : les adresses, les appels, puis récupéré et livré (avec le code du destinataire).
-export function ColisEnCours({ c, occupe, agir, onRecharger }) {
+export function ColisEnCours({ c, occupe, agir, onRecharger, onLivre }) {
   const { t, euros, date, heure } = useLangue()
   const [code, setCode] = useState('')
   const [saisie, setSaisie] = useState(false)
@@ -170,7 +247,8 @@ export function ColisEnCours({ c, occupe, agir, onRecharger }) {
     setEnvoi(false)
     if (error) return setMessage(messageErreur(error))
     if (!data?.ok) return setMessage(data?.bloque ? t('code_bloque') : `${t('code_faux')} ${t('essais_restants', { n: data?.essais_restants ?? 0 })}`)
-    onRecharger()
+    if (onLivre) onLivre(c.remuneration_cents)
+    else onRecharger()
   }
   async function signaler() {
     const texte = window.prompt(t('signaler_question'))
@@ -193,12 +271,14 @@ export function ColisEnCours({ c, occupe, agir, onRecharger }) {
           <span className="pastille" />
           <b>{c.dep_nom}</b>
           <div className="muted"><a href={carteColis(c.dep_adresse, c.dep_code_postal, c.dep_ville)} target="_blank" rel="noreferrer">{c.dep_adresse}, {c.dep_code_postal} {c.dep_ville}</a>{c.dep_complement ? ` · ${c.dep_complement}` : ''}</div>
+          {!recuperee && <BoiteInstructions texte={c.dep_instructions} titre={t('pour_entrer')} actif />}
           <a className="lien" href={`tel:${c.dep_telephone}`}>{t('appeler_expediteur')}</a>
         </div>
         <div>
           <span className="pastille arrivee" />
           <b>{c.dest_nom}</b>
           <div className="muted"><a href={carteColis(c.dest_adresse, c.dest_code_postal, c.dest_ville)} target="_blank" rel="noreferrer">{c.dest_adresse}, {c.dest_code_postal} {c.dest_ville}</a>{c.dest_complement ? ` · ${c.dest_complement}` : ''}</div>
+          <BoiteInstructions texte={c.dest_instructions} titre={t('pour_entrer')} actif={recuperee} />
           <a className="lien" href={`tel:${c.dest_telephone}`}>{t('appeler_destinataire')}</a>
         </div>
       </div>

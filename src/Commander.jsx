@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
+import { ChampInstructions } from './Instructions.jsx'
 import { supabase, photoUrl, euros, dateFr, messageErreur, premierJourPossible, heureCourte, chargerConfig, paiement, livraison, CRENEAUX } from './supabase.js'
 import { PhotoPlat } from './Assiette.jsx'
 import { DerniersAvis } from './Avis.jsx'
 
-const VIDE = { prenom: '', telephone: '', adresse: '', code_postal: '', ville: '', complement: '' }
+const VIDE = { prenom: '', telephone: '', adresse: '', code_postal: '', ville: '', complement: '', instructions: '' }
 
 // L'adresse de livraison reste sur le téléphone du client pour la prochaine fois.
 function adresseMemorisee() {
@@ -35,7 +36,9 @@ export default function Commander({ plat, user, onRetour, onFait, modeInitial, r
   }, [date, plat.id, plat.portions_max_jour])
 
   const livrable = config.livraison_actif && plat.cuisinieres?.livraison_acceptee
-  const cleDevis = JSON.stringify([date, heure, adr])
+  // Les instructions ne changent pas le prix : les modifier ne demande pas de recalculer la livraison.
+  const { instructions: _instructions, ...adrPrix } = adr
+  const cleDevis = JSON.stringify([date, heure, adrPrix])
   const devisOk = devis && devis.cle === cleDevis
   const fraisLivraison = mode === 'livraison' && devisOk ? devis.prix_cents : 0
   const maxQ = restantes === null ? 10 : Math.min(10, restantes)
@@ -48,7 +51,7 @@ export default function Commander({ plat, user, onRetour, onFait, modeInitial, r
   async function calculer() {
     setOccupe(true)
     setErreur('')
-    const r = await livraison('devis', { plat_id: plat.id, date, heure, ...adr })
+    const r = await livraison('devis', { plat_id: plat.id, date, heure, ...adrPrix })
     setOccupe(false)
     if (!r?.ok) return setErreur(r?.message || 'Impossible de calculer la livraison.')
     try { localStorage.setItem('beecook-adresse', JSON.stringify(adr)) } catch { /* stockage indisponible */ }
@@ -73,6 +76,10 @@ export default function Commander({ plat, user, onRetour, onFait, modeInitial, r
       setOccupe(false)
       if (/expiré/.test(error.message || '')) setDevis(null)
       return setErreur(messageErreur(error))
+    }
+    if (mode === 'livraison') {
+      try { localStorage.setItem('beecook-adresse', JSON.stringify(adr)) } catch { /* stockage indisponible */ }
+      if (adr.instructions.trim()) await supabase.rpc('livraison_instructions', { p_commande: data.id, p_texte: adr.instructions })
     }
     if (!config.paiement_actif) {
       setOccupe(false)
@@ -167,6 +174,8 @@ export default function Commander({ plat, user, onRetour, onFait, modeInitial, r
             <label className="champ"><span>Ville</span><input value={adr.ville} onChange={champ('ville')} autoComplete="address-level2" /></label>
           </div>
           <label className="champ"><span>Étage, code, interphone (facultatif)</span><input value={adr.complement} onChange={champ('complement')} /></label>
+          <ChampInstructions valeur={adr.instructions} onChange={(v) => setAdr({ ...adr, instructions: v })}
+            aide="Le livreur les voit seulement après le paiement. Tu peux les changer jusqu’à la livraison." />
           <label className="champ">
             <span>Heure de livraison souhaitée</span>
             <select value={heure} onChange={(e) => setHeure(e.target.value)}>

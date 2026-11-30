@@ -4,6 +4,7 @@ import Conversation from './Conversation.jsx'
 import { Noter, ModaleNotation, Note } from './Avis.jsx'
 import SuiviAnime, { useSuiviRepas } from './SuiviAnime.jsx'
 import { useSuiviDirect } from './direct.js'
+import { BoiteInstructions, ChampInstructions } from './Instructions.jsx'
 
 const STATUTS = {
   en_attente: ['En attente', 'gris'],
@@ -45,6 +46,48 @@ function Argent({ c, cuisiniere }) {
   return null
 }
 
+// Le code que le client donne à la remise : au livreur, ou à la cuisinière s'il vient chercher son plat.
+function CodeClient({ code, livraison }) {
+  if (!code) return null
+  return (
+    <div className="code-client">
+      <div><span>Ton code de remise</span><b>{code}</b></div>
+      <small>{livraison ? 'Donne-le au livreur quand il te remet ton plat.' : 'Donne-le à la cuisinière quand tu récupères ton plat.'} Ne le donne à personne avant.</small>
+    </div>
+  )
+}
+
+// À emporter : la cuisinière valide la remise avec le code du client.
+function SaisieCodeRetrait({ c, onFait, onFermer }) {
+  const [code, setCode] = useState('')
+  const [message, setMessage] = useState('')
+  const [occupe, setOccupe] = useState(false)
+  async function valider() {
+    setOccupe(true)
+    setMessage('')
+    const { data, error } = await supabase.rpc('commande_remettre', { p_id: c.id, p_code: code })
+    setOccupe(false)
+    if (error) return setMessage(messageErreur(error))
+    if (data?.ok) return onFait()
+    setCode('')
+    setMessage(data?.bloque ? 'Trop d’essais : contacte BeeCook (contact@beecook.fr).'
+      : `Code incorrect : redemande-le au client. Encore ${data?.essais_restants ?? 0} essai${(data?.essais_restants ?? 0) > 1 ? 's' : ''}.`)
+  }
+  return (
+    <div className="saisie-code">
+      <b>Code du client · N° {c.numero}</b>
+      <span className="muted">Demande au client son code à 4 chiffres : il l’a dans son appli BeeCook.</span>
+      <div className="saisie-code-ligne">
+        <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" autoComplete="one-time-code"
+          placeholder="• • • •" aria-label="Code du client" autoFocus />
+        <button className="btn petit" disabled={code.length !== 4 || occupe} onClick={valider}>{occupe ? '…' : 'Valider la remise'}</button>
+        <button className="lien" onClick={onFermer}>Annuler</button>
+      </div>
+      {message && <div className="bandeau alerte">{message}</div>}
+    </div>
+  )
+}
+
 // Ligne de suivi de la livraison (heure, livreur, lien de suivi).
 function SuiviLivraison({ l, cuisiniere }) {
   if (!l) return null
@@ -68,11 +111,18 @@ function SuiviCommande({ c, l, onStatut }) {
   const suivi = useSuiviRepas(c, l, direct)
   if (!suivi) return null
   return (
-    <SuiviAnime {...suivi} enfants={(l?.coursier_tel || l?.suivi_url) && (
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        {l.coursier_tel && <a className="btn clair petit" href={`tel:${l.coursier_tel}`}>Appeler le livreur</a>}
-        {l.suivi_url && <a className="btn clair petit" href={l.suivi_url} target="_blank" rel="noreferrer">Suivi du coursier</a>}
-      </div>
+    <SuiviAnime {...suivi} enfants={(
+      <>
+        {(l?.coursier_tel || l?.suivi_url) && (
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {l.coursier_tel && <a className="btn clair petit" href={`tel:${l.coursier_tel}`}>Appeler le livreur</a>}
+            {l.suivi_url && <a className="btn clair petit" href={l.suivi_url} target="_blank" rel="noreferrer">Suivi du coursier</a>}
+          </div>
+        )}
+        {c.mode === 'livraison' && l && !LIVRAISON_FINIE.includes(l.statut) && c.statut !== 'annulee' && (
+          <InstructionsLivraison commandeId={c.id} texte={l.instructions} onFait={onStatut} />
+        )}
+      </>
     )} />
   )
 }
@@ -94,6 +144,43 @@ function AdresseRetrait({ commandeId }) {
     <div className="muted" style={{ width: '100%' }}>
       📍 <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(texte)}`} target="_blank" rel="noreferrer">{texte}</a>
       {adresse.complement ? ` · ${adresse.complement}` : ''}
+      <BoiteInstructions texte={adresse.instructions} titre="Pour trouver l’entrée" actif />
+    </div>
+  )
+}
+
+// Le client relit et corrige ses instructions de livraison, jusqu'à la remise.
+function InstructionsLivraison({ commandeId, texte, onFait }) {
+  const [edition, setEdition] = useState(false)
+  const [valeur, setValeur] = useState(texte || '')
+  const [occupe, setOccupe] = useState(false)
+  const [erreur, setErreur] = useState('')
+  useEffect(() => { if (!edition) setValeur(texte || '') }, [texte, edition])
+  async function enregistrer() {
+    setOccupe(true)
+    setErreur('')
+    const { error } = await supabase.rpc('livraison_instructions', { p_commande: commandeId, p_texte: valeur })
+    setOccupe(false)
+    if (error) return setErreur(messageErreur(error))
+    setEdition(false)
+    onFait?.()
+  }
+  if (!edition) {
+    return (
+      <div className="instructions-client">
+        <span>🚪 {texte ? <>Pour le livreur : <b>{texte}</b></> : 'Aucune instruction pour trouver ton entrée.'}</span>
+        <button className="lien" onClick={() => setEdition(true)}>{texte ? 'Modifier' : 'Ajouter'}</button>
+      </div>
+    )
+  }
+  return (
+    <div className="instructions-client edition">
+      <ChampInstructions valeur={valeur} onChange={setValeur} aide="Le livreur les voit seulement après le paiement." />
+      {erreur && <div className="bandeau alerte">{erreur}</div>}
+      <div style={{ display: 'flex', gap: 6 }}>
+        <button className="btn petit" disabled={occupe} onClick={enregistrer}>Enregistrer</button>
+        <button className="lien" onClick={() => setEdition(false)}>Annuler</button>
+      </div>
     </div>
   )
 }
@@ -134,6 +221,8 @@ export default function Commandes({ user, estCuisiniere }) {
   const [recues, setRecues] = useState(null)
   const [nonLus, setNonLus] = useState({})
   const [suivis, setSuivis] = useState({})
+  const [codes, setCodes] = useState({})
+  const [saisieCode, setSaisieCode] = useState(null)
   const [notesClients, setNotesClients] = useState({})
   const [clientsNotes, setClientsNotes] = useState(new Set())
   const [erreur, setErreur] = useState('')
@@ -157,7 +246,7 @@ export default function Commandes({ user, estCuisiniere }) {
     setErreur(r?.message || 'Paiement indisponible pour le moment.')
   }
 
-  const champs = 'id, client_id, date_retrait, mode, statut, quantite, total_cents, livraison_cents, part_cuisiniere_cents, reduction_cents, paye_at, versement_statut, remboursement_statut, created_at, plats(nom), cuisinieres(nom)'
+  const champs = 'id, numero, client_id, date_retrait, mode, statut, quantite, total_cents, livraison_cents, part_cuisiniere_cents, reduction_cents, paye_at, versement_statut, remboursement_statut, created_at, plats(nom), cuisinieres(nom)'
 
   function charger() {
     supabase.from('commandes').select(champs).eq('client_id', user.id).order('date_retrait', { ascending: false }).limit(50)
@@ -178,6 +267,7 @@ export default function Commandes({ user, estCuisiniere }) {
     supabase.from('avis').select('commande_id').eq('client_id', user.id)
       .then(({ data }) => setNotees(new Set((data || []).map((a) => a.commande_id))))
     supabase.rpc('mes_non_lus').then(({ data }) => setNonLus(Object.fromEntries((data || []).map((r) => [r.commande_id, Number(r.n)]))))
+    supabase.rpc('mes_codes').then(({ data }) => setCodes(data && typeof data === 'object' ? data : {}))
     supabase.rpc('livraisons_suivi').then(({ data }) => setSuivis(Object.fromEntries((Array.isArray(data) ? data : []).map((l) => [l.commande_id, l]))))
   }
   useEffect(() => {
@@ -197,6 +287,18 @@ export default function Commandes({ user, estCuisiniere }) {
     if (error) return setErreur(messageErreur(error))
     // Plat remis : la cuisinière peut noter le client tout de suite (ou plus tard).
     if (statut === 'livree') setModale({ commande_id: c.id, type: 'noter_client', plat: c.plats?.nom || 'plat' })
+    charger()
+  }
+
+  // Livraison : la cuisinière confirme qu'elle a remis la commande au livreur BeeCook.
+  async function remettreAuLivreur(c, l) {
+    const qui = l?.coursier_nom ? l.coursier_nom.split(' ')[0] : 'le livreur'
+    if (!window.confirm(`As-tu remis la commande N° ${c.numero} à ${qui} ?`)) return
+    setOccupe(c.id)
+    setErreur('')
+    const { error } = await supabase.rpc('commande_remise_livreur', { p_id: c.id })
+    setOccupe(null)
+    if (error) return setErreur(messageErreur(error))
     charger()
   }
 
@@ -224,27 +326,36 @@ export default function Commandes({ user, estCuisiniere }) {
             {recues === null && <p className="muted">Chargement…</p>}
             {recues && aTraiter.length === 0 && <p className="muted">Aucune commande à préparer.</p>}
             <div className="liste">
-              {aTraiter.map((c) => (
+              {aTraiter.map((c) => {
+                const l = suivis[c.id]
+                const enRoute = l?.statut === 'recuperee'
+                const aRemettre = c.mode === 'livraison' && l?.prestataire === 'interne' && l?.statut === 'acceptee'
+                return (
                 <div key={c.id} className="rang" style={{ flexWrap: 'wrap' }}>
                   <div>
-                    <b>{c.quantite} × {c.plats?.nom}</b>
+                    <b><span className="numero">N° {c.numero}</span> {c.quantite} × {c.plats?.nom}</b>
                     <div className="muted">
                       {dateFr(c.date_retrait)} · {c.mode === 'retrait' ? 'Retrait' : 'Livraison'} · {euros(c.part_cuisiniere_cents ?? c.total_cents)}
                       {notesClients[c.client_id] && <> · client <Note note={notesClients[c.client_id]} /></>}
                     </div>
-                    {c.mode === 'livraison' && <SuiviLivraison l={suivis[c.id]} cuisiniere />}
+                    {c.mode === 'livraison' && <SuiviLivraison l={l} cuisiniere />}
                   </div>
-                  <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                  <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                     <BoutonMessage nonLus={nonLus[c.id]} onClick={() => setConversation({ c, cuisiniere: true })} />
-                    {c.statut === 'prete'
-                      ? (c.mode === 'livraison'
-                        ? <span className="badge">Attente coursier</span>
-                        : <button className="btn petit" disabled={occupe === c.id} onClick={() => changer(c, 'livree')}>Remise</button>)
-                      : <button className="btn petit" disabled={occupe === c.id} onClick={() => changer(c, 'prete')}>Prête</button>}
-                    <button className="lien" disabled={occupe === c.id} onClick={() => changer(c, 'annulee')}>Annuler</button>
+                    {c.statut !== 'prete' && !enRoute && <button className="btn clair petit" disabled={occupe === c.id} onClick={() => changer(c, 'prete')}>Prête</button>}
+                    {c.mode === 'retrait' && saisieCode !== c.id && <button className="btn petit" onClick={() => setSaisieCode(c.id)}>Remise</button>}
+                    {aRemettre && <button className="btn petit" disabled={occupe === c.id} onClick={() => remettreAuLivreur(c, l)}>Remis au livreur</button>}
+                    {c.mode === 'livraison' && enRoute && <span className="badge vert">En route</span>}
+                    {c.mode === 'livraison' && !aRemettre && !enRoute && c.statut === 'prete' && <span className="badge">Attente livreur</span>}
+                    {!enRoute && <button className="lien" disabled={occupe === c.id} onClick={() => changer(c, 'annulee')}>Annuler</button>}
                   </div>
+                  {saisieCode === c.id && (
+                    <SaisieCodeRetrait c={c} onFermer={() => setSaisieCode(null)}
+                      onFait={() => { setSaisieCode(null); setModale({ commande_id: c.id, type: 'noter_client', plat: c.plats?.nom || 'plat' }); charger() }} />
+                  )}
                 </div>
-              ))}
+                )
+              })}
             </div>
             {terminees.length > 0 && (
               <>
@@ -283,7 +394,7 @@ export default function Commandes({ user, estCuisiniere }) {
           {miennes?.map((c) => (
             <div key={c.id} className="rang" style={{ flexWrap: 'wrap' }}>
               <div>
-                <b>{c.quantite} × {c.plats?.nom}</b>
+                <b>{c.quantite} × {c.plats?.nom} <span className="numero">N° {c.numero}</span></b>
                 <div className="muted">
                   {c.cuisinieres?.nom} · {dateFr(c.date_retrait)} · {euros(c.total_cents)}
                   {c.reduction_cents > 0 && <span className="badge vert" style={{ marginLeft: 4 }}>−{euros(c.reduction_cents)}</span>}
@@ -302,6 +413,9 @@ export default function Commandes({ user, estCuisiniere }) {
                   <button className="btn miel petit" onClick={() => setEnNotation(c.id)}>Noter</button>
                 )}
               </div>
+              {codes[c.id] && suivis[c.id]?.prestataire !== 'stuart' && (
+                <div style={{ width: '100%' }}><CodeClient code={codes[c.id]} livraison={c.mode === 'livraison'} /></div>
+              )}
               {EN_COURS.includes(c.statut) && !(c.statut === 'en_attente' && config.paiement_actif) && (
                 <div style={{ width: '100%' }}><SuiviCommande c={c} l={suivis[c.id]} onStatut={charger} /></div>
               )}

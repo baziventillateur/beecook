@@ -3,12 +3,13 @@ import { supabase, configManquante } from './supabase.js'
 import Cloche from './Cloche.jsx'
 import Installer from './Installer.jsx'
 import ActiverNotifs from './ActiverNotifs.jsx'
-import { useCourses, CourseProposee, CourseEnCours, ListeFaites, ColisPropose, ColisEnCours } from './Livrer.jsx'
+import { useCourses, CourseProposee, CourseEnCours, ListeFaites, ColisPropose, ColisEnCours, VerificationCourse } from './Livrer.jsx'
 import DossierLivreur, { ecranAReprendre, avancement } from './DossierLivreur.jsx'
 import AccueilLivreur from './AccueilLivreur.jsx'
 import { FournisseurLangue, useLangue, ChoixLangue } from './langue.jsx'
 import Icone from './IconesLivreur.jsx'
-import { usePartagePosition } from './direct.js'
+import { usePartagePosition, usePositionActif } from './direct.js'
+import { pushPossible, pushActif, activerPush } from './push.js'
 
 /* global __VERSION__ */
 
@@ -73,7 +74,9 @@ function Cadre({ children }) {
 
 function Espace({ user }) {
   const { t, euros, date } = useLangue()
-  const { donnees, charger, agir, occupe, erreur } = useCourses()
+  const { donnees, charger, agir, accepter, occupe, erreur } = useCourses()
+  const [verif, setVerif] = useState(null)
+  const [bravo, setBravo] = useState(null)
   const [onglet, setOnglet] = useState('courses')
   // dossier : écran ouvert du dossier ; pause : dossier mis de côté ; premiersPas : installation et notifications.
   const [dossier, setDossier] = useState(RETOUR_STRIPE ? 'paiement' : null)
@@ -82,6 +85,27 @@ function Espace({ user }) {
   // Pendant une course (repas ou colis), la position est partagée avec le client ; sinon, rien n'est envoyé.
   const enCoursNb = donnees ? donnees.miennes.filter((c) => ['acceptee', 'recuperee'].includes(c.statut)).length + (donnees.colis?.miens?.length || 0) : 0
   const partage = usePartagePosition(enCoursNb > 0)
+  // Actif sans course : position approximative envoyée de temps en temps, pour recevoir d'abord les courses proches.
+  usePositionActif(!!donnees?.livreur?.disponible && donnees?.livreur?.statut === 'valide' && enCoursNb === 0)
+
+  // Accepter : écran « on vérifie », puis « c'est pour toi » ou « trop tard ».
+  async function prendre(nom, params) {
+    setVerif({ etat: 'verif' })
+    const r = await accepter(nom, params)
+    setVerif(r)
+  }
+  function finVerif() {
+    const ok = verif?.etat === 'ok'
+    setVerif(null)
+    if (ok) { charger(); aller('encours') }
+  }
+  // Livraison terminée : on le félicite et il revient sur « disponible ».
+  function livre(gain) {
+    setBravo(gain)
+    charger()
+    aller('courses')
+    setTimeout(() => setBravo(null), 7000)
+  }
 
   useEffect(() => {
     const message = (e) => { if (e.data?.type === 'ouvrir') { charger(); setOnglet('encours') } }
@@ -209,22 +233,18 @@ function Espace({ user }) {
                 <p className="muted">{t('bonjour', { prenom: v.prenom || v.nom.split(' ')[0] })}</p>
                 <h1>{t('courses_proposees')}</h1>
               </div>
-              {v.statut === 'valide' && (
-                <label className={`dispo ${v.disponible ? 'on' : ''}`}>
-                  <input type="checkbox" checked={v.disponible} disabled={occupe === 'livreur_disponible'}
-                    onChange={(e) => agir('livreur_disponible', { p_disponible: e.target.checked })} />
-                  {v.disponible ? t('disponible') : t('indisponible')}
-                </label>
-              )}
             </div>
-            {v.statut === 'valide' && !v.disponible && <p className="muted">{t('passer_disponible')}</p>}
+            {bravo != null && (
+              <div className="bravo" role="status"><Icone nom="check" taille={20} epaisseur={3} /><div><b>{t('bravo_titre')}</b><span>{t('bravo_texte', { gain: euros(bravo) })}</span></div></div>
+            )}
+            {v.statut === 'valide' && <InterrupteurActif v={v} push={donnees.push} onChange={charger} />}
             {enCoursNb > 0 && partage.etat !== 'actif' && <PartagePosition partage={partage} />}
             {enCours.length > 0 && (
               <button className="bandeau sombre" style={{ border: 0, textAlign: 'start', cursor: 'pointer' }} onClick={() => aller('encours')}>
                 <b style={{ color: 'var(--miel)' }}>{t('courses_en_cours_nb', { n: enCours.length })}</b> · {t('voir_adresses')}
               </button>
             )}
-            {v.statut === 'valide' && donnees.proposees.length === 0 && colis.proposes.length === 0 && (
+            {v.statut === 'valide' && v.disponible && donnees.proposees.length === 0 && colis.proposes.length === 0 && (
               <div className="carte vide-course"><Icone nom="cloche" taille={28} /><b>{t('pas_de_course')}</b><p className="muted">{t('pas_de_course_texte')}</p></div>
             )}
             {v.statut === 'en_verification' && (
@@ -232,14 +252,15 @@ function Espace({ user }) {
             )}
             <div className="grille-2">
               {donnees.proposees.map((c) => (
-                <CourseProposee key={c.commande_id} c={c} occupe={occupe}
-                  onAccepter={async () => { if (await agir('livreur_accepter', { p_commande: c.commande_id })) aller('encours') }} />
+                <CourseProposee key={c.commande_id} c={c} occupe={occupe} vehicule={v.vehicule}
+                  onAccepter={() => prendre('livreur_accepter', { p_commande: c.commande_id })} />
               ))}
               {colis.proposes.map((c) => (
                 <ColisPropose key={c.id} c={c} occupe={occupe}
-                  onAccepter={async () => { if (await agir('livreur_colis_accepter', { p_id: c.id })) aller('encours') }} />
+                  onAccepter={() => prendre('livreur_colis_accepter', { p_id: c.id })} />
               ))}
             </div>
+            <VerificationCourse etat={verif?.etat} message={verif?.message} onFermer={finVerif} />
           </>
         )}
 
@@ -249,8 +270,8 @@ function Espace({ user }) {
             {enCoursNb > 0 && <PartagePosition partage={partage} />}
             {enCours.length === 0 && <div className="carte vide-course"><Icone nom="scooter" taille={28} /><b>{t('aucune_en_cours')}</b><p className="muted">{t('aucune_en_cours_texte')}</p></div>}
             <div className="grille-2">
-              {donnees.miennes.map((c) => <CourseEnCours key={c.commande_id} c={c} occupe={occupe} agir={agir} />)}
-              {colis.miens.map((c) => <ColisEnCours key={c.id} c={c} occupe={occupe} agir={agir} onRecharger={charger} />)}
+              {donnees.miennes.map((c) => <CourseEnCours key={c.commande_id} c={c} occupe={occupe} agir={agir} onLivre={livre} />)}
+              {colis.miens.map((c) => <ColisEnCours key={c.id} c={c} occupe={occupe} agir={agir} onRecharger={charger} onLivre={livre} />)}
             </div>
           </>
         )}
@@ -334,6 +355,43 @@ function PartagePosition({ partage }) {
         <span>{aide}{ok && derniere ? ` · ${t('pos_maj', { heure: heure(derniere.toISOString()) })}` : ''}</span>
       </div>
       {(etat === 'demande' || etat === 'indispo') && <button className="btn petit" onClick={autoriser}>{t('pos_autoriser')}</button>}
+    </div>
+  )
+}
+
+// Le gros bouton : actif (il reçoit les courses) ou en pause. Pour être actif, les notifications sont obligatoires.
+function InterrupteurActif({ v, push, onChange }) {
+  const { t } = useLangue()
+  const [occupe, setOccupe] = useState(false)
+  const [message, setMessage] = useState('')
+  async function changer(actif) {
+    setOccupe(true)
+    setMessage('')
+    try {
+      if (actif) {
+        if (!pushPossible()) throw new Error(t('push_installer'))
+        if (!push || !(await pushActif())) await activerPush()
+      }
+      const { error } = await supabase.rpc('livreur_disponible', { p_disponible: actif })
+      if (error) throw new Error(error.message)
+      await onChange()
+    } catch (e) {
+      setMessage(e.message || t('push_obligatoire'))
+    }
+    setOccupe(false)
+  }
+  return (
+    <div className={`interrupteur-actif ${v.disponible ? 'on' : ''}`}>
+      <span className="point-actif" />
+      <div className="interrupteur-texte">
+        <b>{v.disponible ? t('actif_titre') : t('pause_titre')}</b>
+        <span>{v.disponible ? t('actif_texte') : t('pause_texte')}</span>
+      </div>
+      {v.disponible
+        ? <button className="btn clair petit" disabled={occupe} onClick={() => changer(false)}>{t('passer_pause')}</button>
+        : <button className="btn vert large" disabled={occupe} onClick={() => changer(true)}>{occupe ? '…' : t('passer_actif')}</button>}
+      {!v.disponible && <small className="interrupteur-note"><Icone nom="cloche" taille={13} /> {t('push_obligatoire')}</small>}
+      {message && <div className="bandeau alerte" style={{ width: '100%' }}>{message}</div>}
     </div>
   )
 }

@@ -784,6 +784,77 @@ h2 { font-family: var(--titre); font-size: 15px; font-weight: 700; letter-spacin
   .valeur-anim, .suivi-badge.direct i, .carte-livreur::before, .partage-pos .point { animation: none; }
 }
 
+/* Parcours d'une course */
+.btn.vert { background: linear-gradient(180deg, #22c55e, var(--vert)); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 4px 12px rgba(22, 163, 74, 0.35); }
+.numero { display: inline-block; font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: 6px; background: var(--noir); color: var(--miel); letter-spacing: 0.02em; vertical-align: 1px; }
+.interrupteur-actif { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px; border-radius: 16px; background: #f1f1f3; border: 1px solid #e2e2e6; }
+.interrupteur-actif.on { background: linear-gradient(180deg, #ecfdf3, #dcfce7); border-color: #9be2b4; box-shadow: 0 8px 20px -14px rgba(22, 163, 74, 0.8); }
+.point-actif { width: 14px; height: 14px; border-radius: 50%; background: #a1a1aa; flex-shrink: 0; }
+.interrupteur-actif.on .point-actif { background: var(--vert); animation: pouls-direct 1.6s ease-out infinite; }
+.interrupteur-texte { flex: 1; min-width: 150px; display: flex; flex-direction: column; }
+.interrupteur-texte b { font-family: var(--titre); font-size: 17px; }
+.interrupteur-actif.on .interrupteur-texte b { color: #14532d; }
+.interrupteur-texte span { font-size: 12px; color: var(--gris); }
+.interrupteur-actif .btn.large { width: 100%; font-size: 15px; padding: 11px 0; }
+.interrupteur-note { width: 100%; display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--gris); }
+.bravo { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--vert); color: #fff; box-shadow: 0 10px 24px -14px rgba(22, 163, 74, 0.9); animation: valeur-entre 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+.bravo > div { display: flex; flex-direction: column; }
+.bravo span { font-size: 12.5px; opacity: 0.95; }
+.course.proposee .course-gain { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; }
+.course-gain > div:first-child { display: flex; flex-direction: column; }
+.course-gain > div:first-child span { font-size: 11px; color: var(--gris); font-weight: 700; }
+.course-gain > div:first-child b { font-family: var(--titre); font-size: 26px; line-height: 1.05; color: #14532d; }
+.course-chiffres { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.course-chiffres span { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: #f4eddb; }
+.trajet .pastille.toi { background: #2563eb; }
+.trajet .toi { color: #1d4ed8; }
+.verif-fond { position: fixed; inset: 0; z-index: 900; background: rgba(10, 10, 14, 0.45); display: flex; align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(3px); animation: fondu 0.2s both; }
+@keyframes fondu { from { opacity: 0; } }
+.verif-carte { width: 100%; max-width: 340px; background: #fff; border-radius: 20px; padding: 22px 18px 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.5); animation: valeur-entre 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+.verif-carte b { font-family: var(--titre); font-size: 20px; }
+.verif-carte p { margin: 0 0 6px; color: var(--gris); font-size: 14px; }
+.verif-rond { width: 42px; height: 42px; border-radius: 50%; border: 4px solid #eee4c4; border-top-color: var(--ambre); animation: tourne 0.8s linear infinite; }
+.verif-icone { width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; animation: rebond 0.5s cubic-bezier(0.2, 1.6, 0.4, 1); }
+.verif-icone.ok { background: var(--vert); box-shadow: 0 8px 20px -8px rgba(22, 163, 74, 0.8); }
+.verif-icone.prise { background: #ef4444; }
+.course-etape { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.course-etape > span:nth-child(2) { font-size: 11px; font-weight: 800; color: var(--gris); }
+.course-etape b { font-family: var(--titre); font-size: 16px; flex: 1; }
+.etapes-points { display: inline-flex; gap: 4px; }
+.etapes-points i { width: 18px; height: 5px; border-radius: 3px; background: #e7dcbb; }
+.etapes-points i.fait { background: var(--noir); }
+.numero-commande { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px; border-radius: 12px; background: var(--noir); color: #fff; }
+.numero-commande span { font-size: 11.5px; color: #cfcfd6; }
+.numero-commande b { font-family: var(--titre); font-size: 26px; color: var(--miel); letter-spacing: 0.04em; }
+.numero-commande small { font-size: 11px; color: #cfcfd6; }
+.trajet > div.actuel > b { font-size: 13.5px; }
+.attente-cuisiniere { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12px; color: var(--gris); }
+.code-client { display: flex; flex-direction: column; gap: 3px; background: var(--noir); color: #fff; border-radius: 12px; padding: 8px 11px; }
+.code-client > div { display: flex; align-items: center; justify-content: space-between; }
+.code-client span { font-size: 12px; color: #cfcfd6; }
+.code-client b { font-family: var(--titre); font-size: 24px; letter-spacing: 0.25em; color: var(--miel); }
+.code-client small { font-size: 11px; color: #cfcfd6; }
+.saisie-code { width: 100%; display: flex; flex-direction: column; gap: 5px; background: var(--creme); border-radius: 12px; padding: 9px; }
+.saisie-code-ligne { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.saisie-code-ligne input { width: 120px; font-family: var(--titre); font-size: 22px; letter-spacing: 0.3em; text-align: center; border: 2px solid var(--noir); border-radius: 10px; padding: 4px; }
+@media (prefers-reduced-motion: reduce) {
+  .interrupteur-actif.on .point-actif, .verif-rond, .bravo, .verif-carte, .verif-icone { animation: none; }
+}
+
+/* Instructions pour arriver */
+.champ-instructions { resize: vertical; min-height: 54px; font: inherit; }
+.instructions { display: flex; gap: 8px; align-items: flex-start; margin-top: 6px; padding: 7px 9px; border-radius: 10px; background: #fbf6e6; border: 1px solid #efe3bd; color: #5c5240; }
+.instructions svg { flex-shrink: 0; margin-top: 1px; color: #8a7d5c; }
+.instructions b { display: block; font-size: 11.5px; color: #6b6150; }
+.instructions p { margin: 1px 0 0; font-size: 13px; line-height: 1.35; white-space: pre-line; overflow-wrap: anywhere; }
+.instructions.actif { background: #fff3c4; border-color: var(--miel); color: var(--noir); box-shadow: 0 4px 12px -8px rgba(255, 159, 28, 0.7); }
+.instructions.actif svg { color: var(--noir); }
+.instructions.actif b { color: #8a5a00; }
+.instructions.actif p { font-weight: 700; font-size: 14px; }
+.instructions-client { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; font-size: 12.5px; color: var(--gris); padding: 2px 4px; }
+.instructions-client b { color: var(--noir); font-weight: 700; }
+.instructions-client.edition { flex-direction: column; align-items: stretch; }
+
 /* Envoi de colis */
 .bouton-reglages { padding: 4px 7px; display: inline-flex; align-items: center; }
 .bouton-reglages.actif { background: var(--miel); }

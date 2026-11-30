@@ -3,6 +3,7 @@ import { supabase, messageErreur, paiement, euros } from './supabase.js'
 import ChampAdresse from './ChampAdresse.jsx'
 import SuiviAnime, { useSuiviColis, heureCourte } from './SuiviAnime.jsx'
 import { useSuiviDirect } from './direct.js'
+import { ChampInstructions } from './Instructions.jsx'
 import Icone from './IconesLivreur.jsx'
 
 // Envoyer un colis : un livreur BeeCook le récupère et le livre (option rangée dans les réglages).
@@ -60,7 +61,7 @@ function NouvelEnvoi({ tarifs, onCree, onAnnuler }) {
   const [contenu, setContenu] = useState('')
   const [interdit, setInterdit] = useState(false)
   const [depart, setDepart] = useState(memo.depart || null)
-  const [f, setF] = useState({ dep_nom: memo.nom || '', dep_telephone: memo.telephone || '', dep_complement: memo.complement || '', dest_nom: '', dest_telephone: '', dest_email: '', dest_complement: '' })
+  const [f, setF] = useState({ dep_nom: memo.nom || '', dep_telephone: memo.telephone || '', dep_complement: memo.complement || '', dep_instructions: memo.instructions || '', dest_nom: '', dest_telephone: '', dest_email: '', dest_complement: '', dest_instructions: '' })
   const [arrivee, setArrivee] = useState(null)
   const [quand, setQuand] = useState('vite')
   const [jour, setJour] = useState(0)
@@ -88,7 +89,7 @@ function NouvelEnvoi({ tarifs, onCree, onAnnuler }) {
   async function payer() {
     setOccupe(true)
     setErreur('')
-    try { localStorage.setItem(CLE_EXPEDITEUR, JSON.stringify({ depart, nom: f.dep_nom, telephone: f.dep_telephone, complement: f.dep_complement })) } catch { /* stockage plein */ }
+    try { localStorage.setItem(CLE_EXPEDITEUR, JSON.stringify({ depart, nom: f.dep_nom, telephone: f.dep_telephone, complement: f.dep_complement, instructions: f.dep_instructions })) } catch { /* stockage plein */ }
     const { data, error } = await supabase.rpc('colis_creer', { p: {
       taille, contenu, ...f,
       dep_adresse: depart.rue || depart.label, dep_code_postal: depart.codePostal, dep_ville: depart.ville, dep_lat: depart.lat, dep_lng: depart.lng,
@@ -146,6 +147,8 @@ function NouvelEnvoi({ tarifs, onCree, onAnnuler }) {
             <h2>Où le livreur récupère le colis ?</h2>
             <ChampAdresse titre="Adresse de départ" value={depart} onChange={setDepart} />
             <label className="champ"><span>Étage, code, interphone (facultatif)</span><input value={f.dep_complement} onChange={champ('dep_complement')} maxLength={120} /></label>
+            <ChampInstructions valeur={f.dep_instructions} onChange={(v) => setF({ ...f, dep_instructions: v })}
+              aide="Le livreur les voit seulement après le paiement, quand il a accepté la course." />
             <div className="ligne">
               <label className="champ"><span>Ton nom</span><input value={f.dep_nom} onChange={champ('dep_nom')} autoComplete="name" /></label>
               <label className="champ"><span>Ton téléphone</span><input value={f.dep_telephone} onChange={champ('dep_telephone')} inputMode="tel" autoComplete="tel" placeholder="06…" /></label>
@@ -165,6 +168,7 @@ function NouvelEnvoi({ tarifs, onCree, onAnnuler }) {
             </label>
             <ChampAdresse titre="Adresse de livraison" value={arrivee} onChange={setArrivee} />
             <label className="champ"><span>Étage, code, interphone (facultatif)</span><input value={f.dest_complement} onChange={champ('dest_complement')} maxLength={120} /></label>
+            <ChampInstructions valeur={f.dest_instructions} onChange={(v) => setF({ ...f, dest_instructions: v })} placeholder="Ex. : sonner chez Martin, boîte aux lettres verte, 3e étage" />
             {tropLoin && <div className="bandeau alerte">Trop loin : {String(tarifs.distance_max).replace('.', ',')} km maximum pour le moment.</div>}
           </>
         )}
@@ -201,8 +205,8 @@ function NouvelEnvoi({ tarifs, onCree, onAnnuler }) {
             <SuiviAnime phase="attente" depart={depart.ville} arrivee={arrivee.ville} iconeDepart="colis"
               legende={`${TAILLES[taille].nom} colis · ${String(km).replace('.', ',')} km`} sousLegende={`Retrait ${retrait.toLocaleString('fr-FR', { weekday: 'long', hour: '2-digit', minute: '2-digit' })}`} />
             <div className="carte colis-recap">
-              <div><span>Départ</span><b>{depart.label}</b>{f.dep_complement && <small>{f.dep_complement}</small>}</div>
-              <div><span>Arrivée</span><b>{arrivee.label}</b>{f.dest_complement && <small>{f.dest_complement}</small>}</div>
+              <div><span>Départ</span><b>{depart.label}</b>{f.dep_complement && <small>{f.dep_complement}</small>}{f.dep_instructions && <small>🚪 {f.dep_instructions}</small>}</div>
+              <div><span>Arrivée</span><b>{arrivee.label}</b>{f.dest_complement && <small>{f.dest_complement}</small>}{f.dest_instructions && <small>🚪 {f.dest_instructions}</small>}</div>
               <div><span>Destinataire</span><b>{f.dest_nom}</b><small>{f.dest_telephone} · {f.dest_email}</small></div>
               <div className="colis-total"><span>Total</span><b>{euros(prix)}</b></div>
               <small className="muted">{euros(tarifs[taille])} pour un {TAILLES[taille].nom.toLowerCase()} colis{km > tarifs.km_inclus ? ` + ${String(Math.round((km - tarifs.km_inclus) * 10) / 10).replace('.', ',')} km × ${euros(tarifs.prix_km)}` : ', distance comprise'}.</small>
