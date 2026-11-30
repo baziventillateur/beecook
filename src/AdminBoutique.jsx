@@ -160,6 +160,7 @@ export default function AdminBoutique() {
         </div>
       )}
 
+      <div className="grille-admin">
       {produits && (
         <Liste
           titre="Produits"
@@ -207,12 +208,15 @@ export default function AdminBoutique() {
           }}
         />
       )}
+      </div>
 
       {vue && (
-        <label className="champ" style={{ maxWidth: 220 }}>
-          <span>Frais de port par commande (€, 0 = offerts)</span>
-          <input defaultValue={String(vue.reglages.boutique_port_cents / 100).replace('.', ',')} inputMode="decimal" onBlur={(e) => port(e.target.value)} />
-        </label>
+        <div className="carte" style={{ maxWidth: 360 }}>
+          <label className="champ">
+            <span>Frais de port par commande (€, 0 = offerts)</span>
+            <input defaultValue={(vue.reglages.boutique_port_cents / 100).toFixed(2).replace('.', ',')} inputMode="decimal" onBlur={(e) => port(e.target.value)} />
+          </label>
+        </div>
       )}
     </>
   )

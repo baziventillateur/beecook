@@ -1,11 +1,11 @@
 import { useState } from 'react'
 
 // Listes courtes par défaut, puis « Tout voir ».
-export function Liste({ titre, elements, nb = 5, rendu, vide }) {
+export function Liste({ titre, elements, nb = 5, rendu, vide, large }) {
   const [tout, setTout] = useState(false)
   const visibles = tout ? elements : elements.slice(0, nb)
   return (
-    <div className="carte">
+    <div className="carte" style={large ? { gridColumn: '1 / -1' } : undefined}>
       <h2 style={{ marginTop: 0 }}>{titre} <span className="muted">({elements.length})</span></h2>
       {elements.length === 0 && <p className="muted">{vide}</p>}
       <div className="liste">{visibles.map(rendu)}</div>

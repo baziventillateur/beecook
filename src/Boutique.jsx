@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase, photoUrl, euros, dateFr, messageErreur, chargerConfig, paiement } from './supabase.js'
-
-export const EMOJI_CATEGORIE = { pack: '🎁', emballage: '🥡', hygiene: '🧤', accessoire: '👩‍🍳' }
+import { IconeCategorie } from './Icones.jsx'
 const STATUTS = {
   en_attente: ['Non payée', 'gris'],
   payee: ['Payée · en préparation', ''],
@@ -12,7 +11,7 @@ const STATUTS = {
 
 export function VisuelProduit({ produit }) {
   const url = photoUrl(produit.photo_path, true)
-  return <div className="visuel">{url ? <img src={url} alt="" loading="lazy" /> : EMOJI_CATEGORIE[produit.categorie] || '📦'}</div>
+  return <div className="visuel">{url ? <img src={url} alt="" loading="lazy" /> : <IconeCategorie categorie={produit.categorie} />}</div>
 }
 
 function Quantite({ valeur, max, onChange }) {
@@ -94,7 +93,7 @@ export default function Boutique({ user, profil, retour, onRetour }) {
       <button className="lien" style={{ alignSelf: 'flex-start' }} onClick={etape === 'adresse' ? () => setEtape('choix') : onRetour}>‹ {etape === 'adresse' ? 'Retour au panier' : 'Mes plats'}</button>
       <div>
         <h1>Boutique BeeCook</h1>
-        <p className="muted">Tout pour bien démarrer et emballer tes plats. Livré chez toi.</p>
+        <p className="muted">Tout pour bien démarrer et emballer tes plats, livré chez toi.</p>
       </div>
       {retour === 'payee' && <div className="bandeau info"><b>Paiement reçu, merci !</b> On prépare ton colis, tu seras prévenue à l’expédition.</div>}
       {retour === 'attente' && <div className="bandeau alerte">Paiement pas encore confirmé. Si tu as bien payé, actualise dans un instant.</div>}
@@ -105,38 +104,36 @@ export default function Boutique({ user, profil, retour, onRetour }) {
       {etape === 'choix' && produits && (
         <>
           {pack && (
-            <div className="carte" style={{ background: 'var(--noir)', color: '#fff', display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div className="produit">
-                <VisuelProduit produit={pack} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <span className="badge">Recommandé pour démarrer</span>
-                  <div style={{ fontWeight: 800, fontSize: 14, marginTop: 2 }}>{pack.nom}</div>
-                  <div style={{ color: 'var(--miel)', fontWeight: 800 }}>{euros(pack.prix_cents)} <span style={{ color: '#cfcfd6', fontWeight: 600, fontSize: 11 }}>{pack.unite}</span></div>
-                </div>
+            <div className="pack">
+              <div className="produit" style={{ flex: '0 0 auto' }}><VisuelProduit produit={pack} /></div>
+              <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <span className="badge" style={{ alignSelf: 'flex-start' }}>Recommandé pour démarrer</span>
+                <div style={{ fontFamily: 'var(--titre)', fontWeight: 800, fontSize: 18, letterSpacing: '-0.01em' }}>{pack.nom}</div>
+                {pack.description && <div style={{ fontSize: 12, color: '#e4e4ea', lineHeight: 1.45, maxWidth: 620 }}>{pack.description}</div>}
               </div>
-              {pack.description && <div style={{ fontSize: 12, color: '#e4e4ea', lineHeight: 1.4 }}>{pack.description}</div>}
-              {panier[pack.id] > 0
-                ? <div style={{ alignSelf: 'flex-end', background: '#fff', color: 'var(--noir)', borderRadius: 9, padding: '2px 6px' }}><Quantite valeur={panier[pack.id]} max={maxDe(pack)} onChange={(n) => setPanier({ ...panier, [pack.id]: n })} /></div>
-                : <button className="btn miel petit" style={{ alignSelf: 'flex-end' }} disabled={pack.stock === 0} onClick={() => setPanier({ ...panier, [pack.id]: 1 })}>{pack.stock === 0 ? 'Épuisé' : 'Ajouter au panier'}</button>}
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
+                <div style={{ color: 'var(--miel)', fontFamily: 'var(--titre)', fontWeight: 800, fontSize: 20 }}>{euros(pack.prix_cents)} <span style={{ color: '#cfcfd6', fontFamily: 'Inter, system-ui, sans-serif', fontWeight: 600, fontSize: 11 }}>{pack.unite}</span></div>
+                {panier[pack.id] > 0
+                  ? <div style={{ background: '#fff', color: 'var(--noir)', borderRadius: 10, padding: '3px 6px' }}><Quantite valeur={panier[pack.id]} max={maxDe(pack)} onChange={(n) => setPanier({ ...panier, [pack.id]: n })} /></div>
+                  : <button className="btn miel petit" disabled={pack.stock === 0} onClick={() => setPanier({ ...panier, [pack.id]: 1 })}>{pack.stock === 0 ? 'Épuisé' : 'Ajouter au panier'}</button>}
+              </div>
             </div>
           )}
           <h2>À la carte</h2>
-          <div className="carte">
-            <div className="liste">
-              {autres.map((p) => (
-                <div key={p.id} className="rang">
-                  <div className="produit" style={{ minWidth: 0 }}>
-                    <VisuelProduit produit={p} />
-                    <div style={{ minWidth: 0 }}>
-                      <b>{p.nom}</b>
-                      <div className="muted">{euros(p.prix_cents)}{p.unite ? ` · ${p.unite}` : ''}{p.stock === 0 ? ' · épuisé' : ''}</div>
-                      {p.description && <div className="muted" style={{ fontSize: 11 }}>{p.description}</div>}
-                    </div>
+          <div className="carte grille-produits dans-carte">
+            {autres.map((p) => (
+              <div key={p.id} className="carte-produit">
+                <div className="produit" style={{ minWidth: 0 }}>
+                  <VisuelProduit produit={p} />
+                  <div style={{ minWidth: 0 }}>
+                    <div className="nom">{p.nom}</div>
+                    <div className="muted"><b style={{ color: 'var(--noir)' }}>{euros(p.prix_cents)}</b>{p.unite ? ` · ${p.unite}` : ''}{p.stock === 0 ? ' · épuisé' : ''}</div>
+                    {p.description && <div className="desc">{p.description}</div>}
                   </div>
-                  <Quantite valeur={panier[p.id] || 0} max={maxDe(p)} onChange={(n) => setPanier({ ...panier, [p.id]: n })} />
                 </div>
-              ))}
-            </div>
+                <Quantite valeur={panier[p.id] || 0} max={maxDe(p)} onChange={(n) => setPanier({ ...panier, [p.id]: n })} />
+              </div>
+            ))}
             {autres.length === 0 && <p className="muted">Bientôt de nouveaux produits.</p>}
           </div>
         </>
@@ -159,7 +156,7 @@ export default function Boutique({ user, profil, retour, onRetour }) {
       )}
 
       {lignes.length > 0 && (
-        <div className="carte" style={{ position: 'sticky', bottom: 70, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, zIndex: 2 }}>
+        <div className="carte barre-panier">
           {etape === 'adresse' && lignes.map((p) => (
             <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between' }}><span>{panier[p.id]} × {p.nom}</span><span>{euros(p.prix_cents * panier[p.id])}</span></div>
           ))}

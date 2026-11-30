@@ -5,6 +5,7 @@ import { PhotoPlat } from './Assiette.jsx'
 import ActiverNotifs from './ActiverNotifs.jsx'
 import { Note, chargerNotes } from './Avis.jsx'
 import Boutique from './Boutique.jsx'
+import { IconeBoutique } from './Icones.jsx'
 
 const CHARTE = [
   'Je déclare les allergènes présents dans chaque plat, et je les indique sur la fiche.',
@@ -69,7 +70,7 @@ export function Inscription({ user, onFait }) {
   }
 
   return (
-    <>
+    <div className="page-etroite">
       <div className="etapes"><div className="fait" /><div className={etape === 2 ? 'fait' : ''} /></div>
       {etape === 1 ? (
         <>
@@ -113,7 +114,7 @@ export function Inscription({ user, onFait }) {
           </div>
         </>
       )}
-    </>
+    </div>
   )
 }
 
@@ -276,9 +277,12 @@ function Espace({ user, profil, retourBoutique, onProfil }) {
 
   return (
     <>
-      <div>
-        <p className="muted">Bonjour {profil.nom}</p>
-        <h1>Mes plats</h1>
+      <div className="entete-page">
+        <div>
+          <p className="muted">Bonjour {profil.nom}</p>
+          <h1>Mes plats</h1>
+        </div>
+        <button className="btn" onClick={() => setAjout(true)}>+ Ajouter un plat</button>
       </div>
       {profil.statut === 'en_verification' && (
         <div className="bandeau info">
@@ -288,23 +292,30 @@ function Espace({ user, profil, retourBoutique, onProfil }) {
       {profil.statut === 'suspendu' && <div className="bandeau alerte">Ton profil est suspendu. Contacte l’équipe BeeCook.</div>}
       <ActiverNotifs texte="Pour être prévenue de chaque nouvelle commande." />
       {profil.statut === 'valide' && <CompteVersement />}
-      <button className="carte" onClick={() => setVue('boutique')}
-        style={{ display: 'flex', gap: 10, alignItems: 'center', textAlign: 'left', cursor: 'pointer', background: 'linear-gradient(135deg, #fff, #fff1c2)' }}>
-        <span style={{ fontSize: 26 }}>🛍️</span>
-        <span style={{ flex: 1 }}>
-          <b style={{ fontSize: 13 }}>Boutique BeeCook</b>
-          <span className="muted" style={{ display: 'block' }}>Ton pack de démarrage et des emballages à la carte.</span>
-        </span>
-        <span className="badge">Voir ›</span>
-      </button>
-      <AdresseCuisine profil={profil} onProfil={onProfil} />
+      <div className="grille-2">
+        <button className="carte produit" onClick={() => setVue('boutique')}
+          style={{ textAlign: 'left', cursor: 'pointer', background: 'linear-gradient(135deg, #fff 30%, #fff1c2)' }}>
+          <span className="visuel"><IconeBoutique /></span>
+          <span style={{ flex: 1 }}>
+            <b style={{ fontSize: 13 }}>Boutique BeeCook</b>
+            <span className="muted" style={{ display: 'block' }}>Ton pack de démarrage et des emballages à la carte, livrés chez toi.</span>
+          </span>
+          <span className="badge">Voir</span>
+        </button>
+        <AdresseCuisine profil={profil} onProfil={onProfil} />
+      </div>
       {erreur && <div className="bandeau alerte">{erreur}</div>}
-      <button className="btn large" onClick={() => setAjout(true)}>+ Ajouter un plat</button>
       {plats === null && <p className="muted">Chargement…</p>}
-      {plats?.length === 0 && <p className="muted">Aucun plat pour l’instant. Commence par ton plat signature !</p>}
+      {plats?.length === 0 && (
+        <div className="carte">
+          <b>Aucun plat pour l’instant.</b>
+          <p className="muted">Commence par ton plat signature : une photo suffit, l’IA t’aide à remplir la fiche.</p>
+        </div>
+      )}
+      <div className="grille-plats">
       {plats?.map((p) => (
         <div key={p.id} className="carte plat">
-          <div className="vignette"><PhotoPlat url={photoUrl(p.photo_path, true)} nom={p.nom} /></div>
+          <div className="vignette"><PhotoPlat url={photoUrl(p.photo_path, true)} grande={photoUrl(p.photo_path)} sizes="(min-width: 640px) 320px, 78px" nom={p.nom} /></div>
           <div className="infos">
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, alignItems: 'baseline' }}>
               <div className="titre">{p.nom}</div>
@@ -325,6 +336,7 @@ function Espace({ user, profil, retourBoutique, onProfil }) {
           </div>
         </div>
       ))}
+      </div>
     </>
   )
 }
@@ -413,7 +425,7 @@ function FormPlat({ user, plat, onFin }) {
   }
 
   return (
-    <>
+    <div className="page-etroite">
       <button className="lien" style={{ alignSelf: 'flex-start' }} onClick={onFin}>‹ Retour</button>
       <h1>{plat ? 'Modifier le plat' : 'Décris ton plat'}</h1>
       <label className="carte" style={{ display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer', borderStyle: 'dashed', borderColor: 'var(--noir)' }}>
@@ -470,6 +482,6 @@ function FormPlat({ user, plat, onFin }) {
       )}
       {erreur && <div className="bandeau alerte">{erreur}</div>}
       <button className="btn large" disabled={!pret || occupe} onClick={enregistrer}>{occupe ? 'Enregistrement…' : 'Enregistrer le plat'}</button>
-    </>
+    </div>
   )
 }

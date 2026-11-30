@@ -88,6 +88,8 @@ export default function Commander({ plat, user, onRetour, onFait }) {
   return (
     <>
       <button className="lien" style={{ alignSelf: 'flex-start' }} onClick={onRetour}>‹ Retour aux plats</button>
+      <div className="fiche-commande">
+      <div className="fiche-gauche">
       <div className="photo-grande"><PhotoPlat url={photoUrl(plat.photo_path)} nom={plat.nom} /></div>
       <div>
         <h1>{plat.nom}</h1>
@@ -100,7 +102,10 @@ export default function Commander({ plat, user, onRetour, onFait }) {
         <div className="muted">Commandes jusqu’à {heureCourte(plat.heure_limite)} la veille.</div>
       </div>
       <DerniersAvis platId={plat.id} />
+      </div>
 
+      <div className="fiche-droite">
+      <h2 style={{ marginTop: 0 }}>Ta commande</h2>
       <div className="ligne">
         <label className="champ">
           <span>Pour le</span>
@@ -193,6 +198,8 @@ export default function Commander({ plat, user, onRetour, onFait }) {
           ? 'Paiement sécurisé par Stripe. La cuisinière est payée après la remise du plat ; en cas d’annulation, tu es remboursé(e).'
           : 'Le paiement en ligne n’est pas encore activé : ta commande est enregistrée « en attente ».'}
       </p>
+      </div>
+      </div>
     </>
   )
 }

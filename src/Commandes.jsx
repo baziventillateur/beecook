@@ -194,8 +194,9 @@ export default function Commandes({ user, estCuisiniere }) {
       {erreur && <div className="bandeau alerte">{erreur}</div>}
       {modale && <ModaleNotation item={modale} onFin={(note) => { if (note) setClientsNotes(new Set([...clientsNotes, modale.commande_id])); setModale(null) }} />}
 
+      <div className={estCuisiniere ? 'colonnes' : 'page-etroite'}>
       {estCuisiniere && (
-        <>
+        <div className="colonne">
           <Preparation commandes={aTraiter} />
           <div className="carte">
             <h2 style={{ marginTop: 0 }}>Reçues · à préparer <span className="muted">({aTraiter.length})</span></h2>
@@ -249,9 +250,10 @@ export default function Commandes({ user, estCuisiniere }) {
               </>
             )}
           </div>
-        </>
+        </div>
       )}
 
+      <div className="colonne">
       <div className="carte">
         <h2 style={{ marginTop: 0 }}>Mes commandes</h2>
         {miennes === null && <p className="muted">Chargement…</p>}
@@ -289,6 +291,8 @@ export default function Commandes({ user, estCuisiniere }) {
             </div>
           ))}
         </div>
+      </div>
+      </div>
       </div>
     </>
   )

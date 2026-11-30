@@ -20,7 +20,7 @@ function Inscription({ livreur, onFait }) {
   }
   const champ = (cle) => (e) => setF({ ...f, [cle]: e.target.value })
   return (
-    <>
+    <div className="page-etroite">
       {!livreur && (
         <div>
           <h1>Livre pour BeeCook</h1>
@@ -42,7 +42,7 @@ function Inscription({ livreur, onFait }) {
           {occupe ? 'Envoi…' : livreur ? 'Enregistrer' : 'Envoyer ma candidature'}
         </button>
       </div>
-    </>
+    </div>
   )
 }
 
@@ -107,6 +107,7 @@ export default function Livrer() {
           <ActiverNotifs texte="Pour être prévenu(e) de chaque nouvelle course." />
 
           {donnees.miennes.length > 0 && <h2>À livrer</h2>}
+          <div className="grille-2">
           {donnees.miennes.map((c) => {
             const depart = `${c.adresse_retrait}, ${c.cp_retrait} ${c.ville_retrait}`
             const arrivee = `${c.adresse}, ${c.code_postal} ${c.ville}`
@@ -138,7 +139,9 @@ export default function Livrer() {
               </div>
             )
           })}
+          </div>
 
+          <div className="colonnes">
           <div className="carte">
             <h2 style={{ marginTop: 0 }}>Courses proposées <span className="muted">({donnees.proposees.length})</span></h2>
             {donnees.proposees.length === 0 && <p className="muted">Pas de course pour l’instant. Reste disponible : tu seras prévenu(e).</p>}
@@ -172,6 +175,7 @@ export default function Livrer() {
               {donnees.faites.length > 3 && <button className="lien" onClick={() => setToutes(!toutes)}>{toutes ? 'Réduire' : `Tout voir (${donnees.faites.length})`}</button>}
             </div>
           )}
+          </div>
         </>
       )}
     </>

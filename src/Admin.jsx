@@ -77,6 +77,7 @@ function Ensemble() {
             <Kpi nom="Commandes" valeur={vue.commandes} aide={`Retrait : ${vue.commandes_retrait} · Livraison : ${vue.commandes_livraison}`} />
           </div>
 
+          <div className="grille-admin">
           <Liste
             titre="Cuisinières à valider"
             elements={vue.a_valider}
@@ -123,6 +124,7 @@ function Ensemble() {
               )
             }}
           />
+          </div>
         </>
       )}
     </>

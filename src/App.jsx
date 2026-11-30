@@ -171,15 +171,21 @@ function Espace({ user }) {
       </main>
       <NotationsEnAttente actif={!plat} />
 
-      <nav className="nav">
+      <nav className="nav" aria-label="Navigation">
+        <div className="nav-marque">
+          <img src="./logo.png" alt="" />
+          <span>BeeCook</span>
+          <span className="version">v{__VERSION__}</span>
+        </div>
         <div className="rangee">
           {onglets.map(([cle, texte]) => (
-            <button key={cle} className={onglet === cle ? 'actif' : ''} onClick={() => aller(cle)}>
+            <button key={cle} className={onglet === cle ? 'actif' : ''} aria-current={onglet === cle ? 'page' : undefined} onClick={() => aller(cle)}>
               <Icone nom={cle} />
               {texte}
             </button>
           ))}
         </div>
+        <p className="nav-pied">Plats faits maison, commandés la veille, près de chez toi.</p>
       </nav>
     </div>
   )

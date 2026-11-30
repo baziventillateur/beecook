@@ -14,8 +14,9 @@ const VEHICULES = { velo: 'vélo', scooter: 'scooter', voiture: 'voiture', pied:
 
 // Champ numérique enregistré à la sortie du champ (réglage admin).
 function Reglage({ nom, valeur, unite, cle, diviseur = 1, onChange }) {
-  const [v, setV] = useState(String(valeur / diviseur).replace('.', ','))
-  useEffect(() => { setV(String(valeur / diviseur).replace('.', ',')) }, [valeur, diviseur])
+  const texte = (x) => (diviseur === 100 ? (x / 100).toFixed(2) : String(x)).replace('.', ',')
+  const [v, setV] = useState(texte(valeur))
+  useEffect(() => { setV(texte(valeur)) }, [valeur, diviseur])
   return (
     <label className="champ">
       <span>{nom}</span>
@@ -77,6 +78,7 @@ export default function AdminLivraison() {
       </div>
       {erreur && <div className="bandeau alerte">{erreur}</div>}
 
+      <div className="grille-2">
       <div className="carte" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <label className="interrupteur" style={{ fontSize: 13 }}>
           <input type="checkbox" checked={r.livraison_actif} onChange={(e) => regler('livraison_actif', e.target.checked ? 'oui' : 'non')} />
@@ -119,6 +121,7 @@ export default function AdminLivraison() {
           </div>
         )}
       </div>
+      </div>
 
       <div className="kpis">
         <Kpi nom="Livreurs validés" valeur={vue.livreurs_valides} />
@@ -131,7 +134,9 @@ export default function AdminLivraison() {
         <Kpi nom="Coût Stuart" valeur={euroAdmin(vue.cout_externe_cents)} aide="Prix TTC facturés par Stuart pour les courses commandées." />
       </div>
 
+      <div className="grille-admin">
       <Liste
+        large
         titre="Livraisons à suivre"
         elements={vue.livraisons}
         nb={8}
@@ -143,7 +148,7 @@ export default function AdminLivraison() {
               <div style={{ minWidth: 0 }}>
                 <b>{dateFr(l.date_livraison)} vers {heureCourte(String(l.heure).slice(0, 5))}</b> · {l.quantite} × {l.plat}
                 <div className="muted">
-                  {l.cuisiniere} → {l.code_postal} {l.ville} · passage {heureDe(l.retrait_at)} · {euroAdmin(l.prix_cents)}
+                  {l.cuisiniere} → {l.code_postal} {l.ville} · passage {heureDe(l.retrait_at)} · {euros(l.prix_cents)}
                   {l.coursier_nom ? ` · ${l.coursier_nom}` : ''}
                 </div>
                 {l.erreur && <div className="muted" style={{ color: 'var(--rouge)' }}>{l.erreur}</div>}
@@ -189,7 +194,7 @@ export default function AdminLivraison() {
           <div key={v.user_id} className="rang">
             <div style={{ minWidth: 0 }}>
               <b>{v.nom}</b>{v.ville ? ` · ${v.ville}` : ''} · {VEHICULES[v.vehicule]}
-              <div className="muted">{v.livrees} livrée{v.livrees > 1 ? 's' : ''} · {euroAdmin(v.a_regler_cents)} à régler · <a href={`tel:${v.telephone}`}>{v.telephone}</a></div>
+              <div className="muted">{v.livrees} livrée{v.livrees > 1 ? 's' : ''} · {euros(v.a_regler_cents)} à régler · <a href={`tel:${v.telephone}`}>{v.telephone}</a></div>
             </div>
             <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
               {v.statut === 'suspendu'
@@ -202,6 +207,7 @@ export default function AdminLivraison() {
           </div>
         )}
       />
+      </div>
       <p className="muted">
         Lien d’inscription livreur : <a href="./?onglet=livrer" target="_blank" rel="noreferrer">{new URL('./?onglet=livrer', window.location.href).href}</a>
       </p>

@@ -23,7 +23,11 @@ export default function Assiette() {
   )
 }
 
-export function PhotoPlat({ url, nom }) {
+// Miniature sur téléphone ; le navigateur prend la grande photo si la carte est large (grille sur ordinateur).
+export function PhotoPlat({ url, grande, nom, sizes }) {
   if (!url) return <Assiette />
+  if (grande && sizes) {
+    return <img src={url} srcSet={`${url} 320w, ${grande} 1200w`} sizes={sizes} alt={nom} loading="lazy" decoding="async" />
+  }
   return <img src={url} alt={nom} loading="lazy" decoding="async" />
 }
