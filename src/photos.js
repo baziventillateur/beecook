@@ -36,6 +36,18 @@ function reduire(source, max) {
   })
 }
 
+// Version JPEG légère (1024 px) de la photo, en base64, pour l'analyse par l'IA.
+export async function photoPourIA(file) {
+  const source = await charger(file)
+  const ratio = Math.min(1, 1024 / Math.max(source.width, source.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(source.width * ratio)
+  canvas.height = Math.round(source.height * ratio)
+  canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height)
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.8)
+  return { media_type: 'image/jpeg', image: dataUrl.split(',')[1] }
+}
+
 // Renvoie le chemin de la grande photo (la miniature porte le même nom suivi de « -mini »).
 export async function envoyerPhoto(file, userId) {
   const source = await charger(file)

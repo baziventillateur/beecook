@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase, photoUrl, euros, dateFr, messageErreur, premierJourPossible, heureCourte } from './supabase.js'
 import { PhotoPlat } from './Assiette.jsx'
+import { DerniersAvis } from './Avis.jsx'
 
 export default function Commander({ plat, user, onRetour, onFait }) {
   const premier = premierJourPossible(plat.heure_limite)
@@ -55,6 +56,7 @@ export default function Commander({ plat, user, onRetour, onFait }) {
         <div><b>Allergènes :</b> {plat.allergenes || 'aucun déclaré'}</div>
         <div className="muted">Commandes jusqu’à {heureCourte(plat.heure_limite)} la veille.</div>
       </div>
+      <DerniersAvis platId={plat.id} />
 
       <div className="ligne">
         <label className="champ">

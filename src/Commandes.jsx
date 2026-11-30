@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase, euros, dateFr, messageErreur } from './supabase.js'
 import Conversation from './Conversation.jsx'
+import { Noter } from './Avis.jsx'
 
 const STATUTS = {
   en_attente: ['En attente', 'gris'],
@@ -55,6 +56,8 @@ export default function Commandes({ user, estCuisiniere }) {
   const [occupe, setOccupe] = useState(null)
   const [toutesRecues, setToutesRecues] = useState(false)
   const [conversation, setConversation] = useState(null)
+  const [notees, setNotees] = useState(new Set())
+  const [enNotation, setEnNotation] = useState(null)
 
   const champs = 'id, date_retrait, mode, statut, quantite, total_cents, created_at, plats(nom), cuisinieres(nom)'
 
@@ -65,6 +68,8 @@ export default function Commandes({ user, estCuisiniere }) {
       supabase.from('commandes').select(champs).eq('cuisiniere_id', user.id).order('date_retrait', { ascending: true }).limit(200)
         .then(({ data }) => setRecues(data || []))
     }
+    supabase.from('avis').select('commande_id').eq('client_id', user.id)
+      .then(({ data }) => setNotees(new Set((data || []).map((a) => a.commande_id))))
     supabase.rpc('mes_non_lus').then(({ data }) => setNonLus(Object.fromEntries((data || []).map((r) => [r.commande_id, Number(r.n)]))))
   }
   useEffect(() => {
@@ -151,7 +156,7 @@ export default function Commandes({ user, estCuisiniere }) {
         {miennes?.length === 0 && <p className="muted">Tu n’as pas encore commandé.</p>}
         <div className="liste">
           {miennes?.map((c) => (
-            <div key={c.id} className="rang">
+            <div key={c.id} className="rang" style={{ flexWrap: 'wrap' }}>
               <div>
                 <b>{c.quantite} × {c.plats?.nom}</b>
                 <div className="muted">{c.cuisinieres?.nom} · {dateFr(c.date_retrait)} · {euros(c.total_cents)}</div>
@@ -162,7 +167,13 @@ export default function Commandes({ user, estCuisiniere }) {
                 {c.statut === 'en_attente' && (
                   <button className="lien" disabled={occupe === c.id} onClick={() => changer(c, 'annulee')}>Annuler</button>
                 )}
+                {c.statut === 'livree' && !notees.has(c.id) && enNotation !== c.id && (
+                  <button className="btn miel petit" onClick={() => setEnNotation(c.id)}>Noter</button>
+                )}
               </div>
+              {enNotation === c.id && (
+                <Noter commande={c} onFait={() => { setNotees(new Set([...notees, c.id])); setEnNotation(null) }} />
+              )}
             </div>
           ))}
         </div>

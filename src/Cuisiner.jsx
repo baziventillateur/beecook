@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { supabase, photoUrl, euros, messageErreur, heureCourte } from './supabase.js'
-import { envoyerPhoto, supprimerPhoto } from './photos.js'
+import { envoyerPhoto, supprimerPhoto, photoPourIA } from './photos.js'
 import { PhotoPlat } from './Assiette.jsx'
 import ActiverNotifs from './ActiverNotifs.jsx'
+import { Note, chargerNotes } from './Avis.jsx'
 
 const CHARTE = [
   'Je déclare les allergènes présents dans chaque plat, et je les indique sur la fiche.',
@@ -113,6 +114,7 @@ function Espace({ user, profil }) {
   const [plats, setPlats] = useState(null)
   const [ajout, setAjout] = useState(false)
   const [edition, setEdition] = useState(null)
+  const [notes, setNotes] = useState({})
   const [erreur, setErreur] = useState('')
   const valide = profil.statut === 'valide'
 
@@ -120,6 +122,7 @@ function Espace({ user, profil }) {
     const { data, error } = await supabase.from('plats').select('*').eq('cuisiniere_id', user.id).order('created_at', { ascending: false })
     if (error) setErreur(messageErreur(error))
     setPlats(data || [])
+    chargerNotes((data || []).map((p) => p.id)).then(setNotes)
   }
   useEffect(() => { charger() }, [])
 
@@ -163,7 +166,10 @@ function Espace({ user, profil }) {
         <div key={p.id} className="carte plat">
           <div className="vignette"><PhotoPlat url={photoUrl(p.photo_path, true)} nom={p.nom} /></div>
           <div className="infos">
-            <div className="titre">{p.nom}</div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, alignItems: 'baseline' }}>
+              <div className="titre">{p.nom}</div>
+              {notes[p.id] && <Note note={notes[p.id]} />}
+            </div>
             <div className="sous">{euros(p.prix_cents)} · préparation {heures(p.delai_preparation)}</div>
             <div className="muted">
               {p.portions_max_jour ? `${p.portions_max_jour} portions/jour` : 'Sans limite de portions'} · commandes jusqu’à {heureCourte(p.heure_limite)} la veille
@@ -196,11 +202,40 @@ function FormPlat({ user, plat, onFin }) {
   const [description, setDescription] = useState(plat?.description || '')
   const [occupe, setOccupe] = useState(false)
   const [erreur, setErreur] = useState('')
+  const [ia, setIa] = useState(null) // { etat: 'encours' | 'fait', confiance }
+  const [allergenesVerifies, setAllergenesVerifies] = useState(false)
 
   const prixCents = Math.round(parseFloat(String(prix).replace(',', '.')) * 100)
   const portionsNb = portions.trim() ? parseInt(portions, 10) : null
   const portionsOk = portionsNb === null || (portionsNb >= 1 && portionsNb <= 200)
-  const pret = nom.trim().length >= 2 && prixCents > 0 && portionsOk
+  // Quand l'IA a proposé la fiche, la cuisinière doit confirmer elle-même les allergènes.
+  const pret = nom.trim().length >= 2 && prixCents > 0 && portionsOk && (ia?.etat !== 'fait' || allergenesVerifies)
+
+  async function remplirAvecIA() {
+    if (!photo) return
+    setIa({ etat: 'encours' })
+    setErreur('')
+    try {
+      const corps = await photoPourIA(photo)
+      const { data, error } = await supabase.functions.invoke('beecook-ia', { body: corps })
+      if (error) {
+        let msg = 'L’IA est indisponible pour le moment.'
+        try { msg = (await error.context.json()).erreur || msg } catch { /* réponse illisible */ }
+        throw new Error(msg)
+      }
+      if (data.nom) setNom(data.nom)
+      if (data.description) setDescription(data.description)
+      if (data.ingredients) setIngredients(data.ingredients)
+      setAllergenes(data.allergenes || '')
+      if (data.delai_heures) setDelai(data.delai_heures === 1 ? '1 hour' : `${data.delai_heures} hours`)
+      if (data.prix_euros && !prix) setPrix(String(data.prix_euros))
+      setAllergenesVerifies(false)
+      setIa({ etat: 'fait', confiance: data.confiance })
+    } catch (e) {
+      setIa(null)
+      setErreur(e.message)
+    }
+  }
 
   function choisir(e) {
     const f = e.target.files?.[0]
@@ -251,6 +286,16 @@ function FormPlat({ user, plat, onFin }) {
         </div>
         <input type="file" accept="image/*" onChange={choisir} style={{ display: 'none' }} />
       </label>
+      {photo && (
+        <button className="btn miel" disabled={ia?.etat === 'encours'} onClick={remplirAvecIA}>
+          {ia?.etat === 'encours' ? 'Analyse de la photo…' : '✨ Remplir la fiche avec l’IA'}
+        </button>
+      )}
+      {ia?.etat === 'fait' && (
+        <div className="bandeau info">
+          <b>Fiche proposée par l’IA</b> (confiance {ia.confiance}). Relis chaque champ et corrige ce qui ne va pas : c’est toi qui connais ta recette.
+        </div>
+      )}
       <label className="champ"><span>Nom du plat</span><input value={nom} onChange={(e) => setNom(e.target.value)} placeholder="Couscous poulet" /></label>
       <label className="champ"><span>Ingrédients</span><textarea value={ingredients} onChange={(e) => setIngredients(e.target.value)} placeholder="Semoule, poulet, carottes, pois chiches…" /></label>
       <div className="ligne">
@@ -277,6 +322,12 @@ function FormPlat({ user, plat, onFin }) {
       </label>
       <p className="muted">Anti-gaspillage : tu cuisines seulement ce qui a été commandé, dans la limite de portions que tu fixes.</p>
       <label className="champ"><span>Petit mot (facultatif)</span><textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="La recette de ma mère, servie avec sa sauce." /></label>
+      {ia?.etat === 'fait' && (
+        <label className="choix" style={{ fontSize: 12 }}>
+          <input type="checkbox" checked={allergenesVerifies} onChange={(e) => setAllergenesVerifies(e.target.checked)} />
+          <div><b>J’ai vérifié les allergènes de mon plat.</b> L’IA ne fait que des suggestions à partir de la photo.</div>
+        </label>
+      )}
       {erreur && <div className="bandeau alerte">{erreur}</div>}
       <button className="btn large" disabled={!pret || occupe} onClick={enregistrer}>{occupe ? 'Enregistrement…' : 'Enregistrer le plat'}</button>
     </>

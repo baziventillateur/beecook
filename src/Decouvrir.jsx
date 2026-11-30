@@ -3,11 +3,13 @@ import { supabase, photoUrl, euros, messageErreur } from './supabase.js'
 import { PhotoPlat } from './Assiette.jsx'
 import Installer from './Installer.jsx'
 import ActiverNotifs from './ActiverNotifs.jsx'
+import { Note, chargerNotes } from './Avis.jsx'
 
 export default function Decouvrir({ onCommander }) {
   const [plats, setPlats] = useState(null)
   const [erreur, setErreur] = useState('')
   const [filtre, setFiltre] = useState('')
+  const [notes, setNotes] = useState({})
 
   useEffect(() => {
     supabase
@@ -18,6 +20,7 @@ export default function Decouvrir({ onCommander }) {
       .then(({ data, error }) => {
         if (error) setErreur(messageErreur(error))
         setPlats(data || [])
+        chargerNotes((data || []).map((p) => p.id)).then(setNotes)
       })
   }, [])
 
@@ -53,7 +56,10 @@ export default function Decouvrir({ onCommander }) {
         <div key={p.id} className="carte plat">
           <div className="vignette"><PhotoPlat url={photoUrl(p.photo_path, true)} nom={p.nom} /></div>
           <div className="infos">
-            <div className="titre">{p.nom}</div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, alignItems: 'baseline' }}>
+              <div className="titre">{p.nom}</div>
+              <Note note={notes[p.id]} />
+            </div>
             <div className="sous">{p.cuisinieres?.nom}{p.cuisinieres?.ville ? ` · ${p.cuisinieres.ville}` : ''}</div>
             {p.allergenes && <div className="muted">Allergènes : {p.allergenes}</div>}
             <div className="bas">
