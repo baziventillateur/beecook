@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { RACINE } from './chemins.js'
 
 function lire(cle) {
   try { return localStorage.getItem(cle) } catch { return null }
@@ -31,7 +32,7 @@ export default function Installer() {
 
   return (
     <div className="bandeau sombre" style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-      <img src="./icon-192.png" alt="" style={{ width: 34, height: 34, borderRadius: 8 }} />
+      <img src={`${RACINE}icon-192.png`} alt="" style={{ width: 34, height: 34, borderRadius: 8 }} />
       <div style={{ flex: 1 }}>
         <b>Installe BeeCook sur ton téléphone</b>
         <div style={{ color: '#cfcfd6' }}>

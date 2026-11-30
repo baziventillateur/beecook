@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { execSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 
 // Numéro de version : 1.<nombre de publications>, lu dans l'historique git au moment du build.
 function version() {
@@ -13,10 +14,37 @@ function version() {
   }
 }
 
+// La page de lancement est dans un sous-dossier : le manifeste est un niveau au-dessus,
+// et l'appli y est enregistrée à la main (lancement.jsx) avec le bon chemin.
+function cheminsLancement() {
+  return {
+    name: 'beecook-chemins-lancement',
+    enforce: 'post',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        if (!ctx.filename.replace(/\\/g, '/').includes('/lancement/')) return html
+        return html
+          .replace('href="./manifest.webmanifest"', 'href="../manifest.webmanifest"')
+          .replace(/<script id="vite-plugin-pwa:register-sw"[^>]*><\/script>/, '')
+      },
+    },
+  }
+}
+
 export default defineConfig({
   // Chemins relatifs : l'appli marche sous baziventillateur.github.io/beecook/ comme sur un domaine à elle.
   base: './',
   define: { __VERSION__: JSON.stringify(version()) },
+  // Deux pages : l'appli (index.html) et la page de lancement à côté (lancement/index.html).
+  build: {
+    rollupOptions: {
+      input: {
+        appli: fileURLToPath(new URL('./index.html', import.meta.url)),
+        lancement: fileURLToPath(new URL('./lancement/index.html', import.meta.url)),
+      },
+    },
+  },
   plugins: [
     react(),
     VitePWA({
@@ -25,6 +53,9 @@ export default defineConfig({
       workbox: {
         // Réception des notifications push (fichier public/push-sw.js).
         importScripts: ['push-sw.js'],
+        // La page de lancement est une vraie page à part : le service worker ne doit pas la remplacer par l'appli.
+        navigateFallbackDenylist: [/\/lancement\//],
+        ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^p$/, /^onglet$/],
         // Les photos des plats sont gardées dans le cache du téléphone : elles ne sont téléchargées qu'une fois.
         runtimeCaching: [
           {
@@ -55,5 +86,6 @@ export default defineConfig({
         ],
       },
     }),
+    cheminsLancement(),
   ],
 })

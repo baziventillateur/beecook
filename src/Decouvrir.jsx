@@ -47,8 +47,7 @@ export default function Decouvrir({ onCommander }) {
       {plats && visibles.length === 0 && !erreur && (
         <div className="carte">
           <b>Aucun plat pour l’instant.</b>
-          <p className="muted">Les premières cuisinières sont en cours de validation. Reviens bientôt !</p>
-        </div>
+          <p className="muted">Les premières cuisinières sont en cours de validation. Reviens bientôt !</p>        </div>
       )}
       {visibles.map((p) => (
         <div key={p.id} className="carte plat">

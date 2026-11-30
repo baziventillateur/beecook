@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { supabase } from './supabase.js'
+import { RACINE } from './chemins.js'
 
 // Connexion sans mot de passe : un code est envoyé par e-mail (comme le secours de covoitgo).
-export default function Auth() {
+// Props facultatives : la page de lancement remplace l'introduction et le texte du bouton.
+export default function Auth({ intro, bouton = 'Recevoir mon code', bas }) {
   const [etape, setEtape] = useState('email')
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
@@ -34,9 +36,13 @@ export default function Auth() {
 
   return (
     <main className="ecran-centre">
-      <img src="./logo.png" alt="BeeCook" style={{ height: 56, alignSelf: 'flex-start', filter: 'drop-shadow(0 4px 6px rgba(10,10,14,.25))' }} />
-      <h1 style={{ marginTop: 18 }}>Mange maison, demain midi ou soir.</h1>
-      <p className="muted">Des plats faits maison par des cuisinières près de chez toi.</p>
+      {intro || (
+        <>
+          <img src={`${RACINE}logo.png`} alt="BeeCook" style={{ height: 56, alignSelf: 'flex-start', filter: 'drop-shadow(0 4px 6px rgba(10,10,14,.25))' }} />
+          <h1 style={{ marginTop: 18 }}>Mange maison, demain midi ou soir.</h1>
+          <p className="muted">Des plats faits maison par des cuisinières près de chez toi.</p>
+        </>
+      )}
 
       {etape === 'email' ? (
         <form onSubmit={envoyer} style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
@@ -44,7 +50,7 @@ export default function Auth() {
             <span>Adresse e-mail</span>
             <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nom@exemple.fr" />
           </label>
-          <button className="btn large" disabled={occupe}>{occupe ? 'Envoi…' : 'Recevoir mon code'}</button>
+          <button className="btn large" disabled={occupe}>{occupe ? 'Envoi…' : bouton}</button>
           <p className="muted">Pas de mot de passe : on t’envoie un code à usage unique.</p>
         </form>
       ) : (
@@ -59,7 +65,7 @@ export default function Auth() {
         </form>
       )}
       {message && <div className="bandeau alerte">{message}</div>}
-      <p className="muted" style={{ marginTop: 'auto' }}>Tu cuisines ? Après connexion, va dans l’onglet « Cuisiner » pour créer ton profil.</p>
+      {bas || <p className="muted" style={{ marginTop: 'auto' }}>Tu cuisines ? Après connexion, va dans l’onglet « Cuisiner » pour créer ton profil.</p>}
     </main>
   )
 }

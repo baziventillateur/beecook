@@ -56,6 +56,18 @@ export default function Admin() {
       {!vue && !erreur && <p className="muted">Chargement…</p>}
       {vue && (
         <>
+          <h2>Lancement</h2>
+          <div className="kpis">
+            <Kpi nom="Liste de lancement" valeur={vue.liste_attente} aide="Personnes inscrites via la page de lancement (profil choisi)." />
+            <Kpi nom="Veulent manger" valeur={vue.profil_client} aide="Profil « manger » ou « les deux »." />
+            <Kpi nom="Veulent cuisiner" valeur={vue.profil_cuisiniere} aide="Profil « cuisiner » ou « les deux »." />
+            <Kpi nom="Venus par un ami" valeur={vue.parraines} aide="Inscrits avec le lien d’un proche." />
+            <Kpi nom="−50 % gagnés" valeur={vue.recompenses} sombre aide="Personnes dont 3 proches se sont inscrits : leur premier plat sera à moitié prix (coût pour BeeCook)." />
+            <a className="kpi" href="./lancement/" target="_blank" rel="noreferrer" style={{ textDecoration: 'none', color: 'inherit' }}>
+              <div className="valeur">↗</div><div className="nom">Voir la page de lancement</div>
+            </a>
+          </div>
+          <h2>Activité</h2>
           <div className="kpis">
             <Kpi nom="Inscrits" valeur={vue.inscrits} aide="Comptes qui ont ouvert BeeCook au moins une fois (les comptes covoitgo seuls ne comptent pas)." />
             <Kpi nom="En ligne" valeur={vue.en_ligne} sombre aide="Actifs dans les 5 dernières minutes." />
@@ -89,7 +101,7 @@ export default function Admin() {
             elements={vue.derniers_inscrits}
             vide="Aucun inscrit pour l’instant."
             rendu={(u) => {
-              const rate = !u.cuisiniere && !u.a_commande
+              const rate = !u.cuisiniere && !u.a_commande && !u.liste_attente
                 && new Date(u.last_seen_at) - new Date(u.created_at) < 10 * 60 * 1000
                 && Date.now() - new Date(u.created_at) > 24 * 3600 * 1000
               return (
@@ -100,6 +112,9 @@ export default function Admin() {
                   </div>
                   <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                     {u.en_ligne && <span className="badge vert"><span className="point-vert">●</span> En ligne</span>}
+                    {u.profil && <span className="badge gris">{{ client: 'Mange', cuisiniere: 'Cuisine', les_deux: 'Les deux' }[u.profil]}</span>}
+                    {u.filleuls > 0 && <span className="badge">{u.filleuls} ami{u.filleuls > 1 ? 's' : ''}</span>}
+                    {u.recompense && <span className="badge vert">−50 %</span>}
                     {u.cuisiniere && <span className="badge">Cuisinière</span>}
                     {u.a_commande && <span className="badge gris">A commandé</span>}
                     {rate && <span className="badge rouge">Onboarding raté</span>}

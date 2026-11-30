@@ -43,7 +43,7 @@ export default function Cuisiner({ user, onProfilChange }) {
   return <Espace user={user} profil={profil} />
 }
 
-function Inscription({ user, onFait }) {
+export function Inscription({ user, onFait }) {
   const [etape, setEtape] = useState(1)
   const [nom, setNom] = useState('')
   const [ville, setVille] = useState('')
